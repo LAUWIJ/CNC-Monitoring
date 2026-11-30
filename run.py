@@ -322,12 +322,17 @@ def main():
     ap.add_argument("--json", action="store_true", help="with --doctor: print the result as JSON")
     ap.add_argument("--no-connect", action="store_true", help="with --doctor: don't try to reach the machines")
     ap.add_argument("--add-machine", metavar="ID", help="add a machine to config.toml (with --control and --host)")
-    ap.add_argument("--control", choices=["fanuc", "siemens", "heidenhain", "mtconnect"], help="with --add-machine")
+    ap.add_argument("--control", choices=["fanuc", "siemens", "heidenhain", "mtconnect", "dmgmdc"], help="with --add-machine (and --probe)")
     ap.add_argument("--host", help="with --add-machine: IP address (MTConnect: also a full URL)")
     ap.add_argument("--port", type=int, help="with --add-machine: only if not the control's usual port")
     ap.add_argument("--name", help="with --add-machine: name shown on the dashboard (default: the ID)")
     ap.add_argument("--set-admin-password", action="store_true",
                     help="set a new password for the dashboard's Settings page (also when it was forgotten)")
+    ap.add_argument("--clear-alarms", metavar="MACHINE_ID",
+                    help="delete one machine's alarm history (stop the monitor first, or it re-logs the open ones)")
+    ap.add_argument("--fix-reset-aborts", metavar="MACHINE_ID",
+                    help="reclassify past COMPLETED cycles that ended by RESET as ABORTED for one machine "
+                         "(cold-start cleanup for a machine that has a part counter, e.g. a new DMG MDC machine)")
     ap.add_argument("--merge-split-cycles", action="store_true",
                     help="repair history: merge 'counted before program end' fragments, mark partially seen cycles")
     args = ap.parse_args()
@@ -626,6 +631,24 @@ def main():
         db_stats(db if os.path.isabs(db) else os.path.join(HERE, db))
         return
 
+    if args.clear_alarms:
+        db = cfg.get("server", {}).get("database", "data/monitor.db")
+        db = db if os.path.isabs(db) else os.path.join(HERE, db)
+        n = Store(db).clear_alarms(args.clear_alarms)
+        logging.info("done - %d alarm row(s) deleted for %s", n, args.clear_alarms)
+        return
+
+    if args.fix_reset_aborts:
+        db = cfg.get("server", {}).get("database", "data/monitor.db")
+        db = db if os.path.isabs(db) else os.path.join(HERE, db)
+        rows = Store(db).reset_cycles_to_aborted(args.fix_reset_aborts)
+        for r in rows:
+            logging.info("reclassified COMPLETED->ABORTED: %s  %s  %.0fs",
+                         time.strftime("%Y-%m-%d %H:%M", time.localtime(r["start_ts"])),
+                         r.get("program"), r.get("duration_s") or 0)
+        logging.info("done - %d reset cycle(s) reclassified as aborted for %s", len(rows), args.fix_reset_aborts)
+        return
+
     if args.merge_split_cycles:
         db = cfg.get("server", {}).get("database", "data/monitor.db")
         db = db if os.path.isabs(db) else os.path.join(HERE, db)
@@ -714,7 +737,12 @@ def main():
                                    cfg.get("transfer", {}))
     rt.settings = SettingsService(cfg_path, os.path.join(HERE, "data"), Admin(os.path.join(HERE, "data")),
                                   rt.reload)
-    srv = serve(store, host, port, rt.plc_jobs, rt.transfers, server.get("source_url"), rt.settings, defaults)
+    from machine_monitor.notify import Notifier
+    notifier = None
+    if not args.demo:
+        notifier = Notifier(store, os.path.join(HERE, "data"), active=lambda: list(rt.workers)).start()
+    srv = serve(store, host, port, rt.plc_jobs, rt.transfers, server.get("source_url"), rt.settings, defaults,
+                notifier)
     logging.info("dashboard on http://%s:%d  (%d machines)", "localhost" if host == "0.0.0.0" else host, port,
                  len(workers))
     try:

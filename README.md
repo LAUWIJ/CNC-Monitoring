@@ -81,6 +81,8 @@ on the PC once the Pi runs. Dashboard: `http://<pi-address>:8080`.
 
 **Siemens**: `python run.py --probe <id>` (or `probe.bat <id>`) tests login, security and every value and writes the result to `data\monitor.log`. Verified on DN Solutions DNM6700/NHP5000: `chanStatus` 1 = active, `workPNameLong` is only the workpiece folder, umati not offered. Otherwise check the node paths with UaExpert (free from Unified Automation). They can differ slightly by software version. Override them in `[machine.nodes]`.
 **Fanuc**: the part counter must count on M30 (parameter 6700/6710). If counting is switched off, the system falls back to reset detection.
+**DMG MORI MDC** (`control = "dmgmdc"`): DMG MORI machines with an IoTconnector / CELOS expose a *Machine Data Connector* OPC UA server (port 4840) with their own, control-independent address space - not the native SINUMERIK/FANUC paths. Read-only, one OPC UA read per second: ExecutionState, ControllerMode, CurrentNcProgram, NumberOfActiveTool (+ ToolName), PartCounter, EmergencyStop and the active-alarm list. Anonymous login, usually unencrypted. Use it when `--browse <ip>` shows nodes under `.../ChannelInformation` and `.../OverallTimerAndCounter` instead of `/Channel/State/...`. Multi-channel: set `channel = 2`. Verified on a CLX 450TC (MDC 2.22.4).
+
 **MTConnect** (`control = "mtconnect"`): any machine with an MTConnect agent (DMG MORI CELOS/MDC, Okuma, Mazak, or an adapter + agent). Read-only HTTP to `/current` once per second: Execution, ControllerMode, Program (MAIN/ACTIVE), PartCount, ToolNumber, Block, EmergencyStop and Conditions (shown as alarms). `--probe <id>` finds the agent's port and lists every data item it offers. Experimental - not yet verified on a real machine.
 
 ## How start/end is detected (sub-programs and M-code macros)
@@ -128,6 +130,22 @@ running.
   the PC afterwards (your PC's version is kept as `config.toml.before_deploy`). If it was changed on both, the
   dashboard version wins and the deploy says so.
 - `[defaults]`, `[server]` and `[transfer]` (PIN, backups) are still edited in `config.toml` (restart needed).
+
+### E-mail notifications
+Settings page → **✉ E-mail notifications**. One e-mail when a problem starts, not again while it lasts:
+- **every new alarm** except the ones on the *Don't e-mail* list (so a new kind of problem is never missed); door / guard open alarms are skipped by default ("Skip door open");
+  DMG `M:` messages are skipped by default; the same alarm at most once per cooldown (30 min);
+- **waiting for the robot / the operator** longer than N minutes (10), **offline** longer than N minutes (30).
+**When**: always, only outside working hours, or only during them (working days + start/end time; an end before
+the start is a night shift past midnight). A problem still there when the window opens - e.g. a machine left in
+alarm at the end of the day - is e-mailed at that moment.
+Each e-mail has the machine, program, tool and a link to the machine on the dashboard; *Last e-mails* shows what
+was sent and any error. **Send test e-mail** checks the setup.
+
+Mail server: by default **Microsoft 365 direct send** - port 25, STARTTLS, no login, server
+`<domain-with-dashes>.mail.protection.outlook.com` from the sender's domain. 365 accepts it from the building's
+own public IP and only delivers to addresses in the own domain. Any other SMTP server (with login) can be set
+under *Mail server*. Settings are stored in `data/notify.json` on the monitor.
 
 ### Programs: default folder and the server's program folder
 Per machine, in Settings (machines with program transfer):
@@ -193,6 +211,14 @@ occasional break does not count). When the machine is not producing it shows how
     connecting, at the start of a part after a setup, at the end of every part and for an unknown tool number.
     Tools swapped or a life reset in manual mode show their new life from the start of the next part.
 - Life in minutes is turned into parts with the tool's usual time per part.
+
+> **⚠ Machines with an external tool manager (e.g. Soflex on older Hermle machines with an extra tool
+> magazine): untick *Read the tool in the spindle* for that machine** (`read_tool = false`). Such a system keeps
+> the control's tool table in sync from outside. On a Hermle with Soflex, reading tool data from the monitor
+> caused a communication error between the machine and Soflex, after which the magazine had to be emptied and
+> loaded again. With tool reading off the monitor never touches the tool table (no tool, names or tool life);
+> status, programs, parts, alarms and PLC messages are not affected. Machines whose magazine is managed by the
+> control itself showed no problem. Try a new machine of this kind while the tool manager is idle.
 
 `probe_tools_pi.bat <id>` shows, read-only, what a control offers.
 

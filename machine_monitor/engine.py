@@ -237,8 +237,17 @@ class CycleEngine:
                 c.tool_times[prev.tool] = c.tool_times.get(prev.tool, 0.0) + dt
                 if prev.tool not in c.tool_info and len(c.tool_info) < 100:
                     c.tool_info[prev.tool] = {"name": prev.tool_name, "group": prev.tool_group}
-                elif prev.tool_group and not c.tool_info[prev.tool].get("group"):
-                    c.tool_info[prev.tool]["group"] = prev.tool_group
+                ti = c.tool_info.get(prev.tool)
+                if ti is not None:
+                    if prev.tool_group and not ti.get("group"):
+                        ti["group"] = prev.tool_group
+                    # the name seen for MOST of this tool's running time: the number can switch a poll before
+                    # the name does (SINUMERIK/MDC: T27 read once with the previous tool's name)
+                    if prev.tool_name:
+                        ns = ti.setdefault("name_s", {})
+                        if prev.tool_name in ns or len(ns) < 5:
+                            ns[prev.tool_name] = round(ns.get(prev.tool_name, 0.0) + dt, 1)
+                        ti["name"] = max(ns, key=ns.get)
 
         # 2. edge detection on completion signals
         part_inc = end_inc = False

@@ -498,6 +498,71 @@ add a test with the observed pattern first.
   fetched back shows the iTNC 530 rebuilds each line (keywords in its own language, its own spacing).
   A first attempt (LF only) was wrong. Verified 2026-11-23: sends fine to the VC-630 (iTNC 530) and a TNC 640.
 
+## 5g. Completion counter seeded at cold start (2026-11-25, CLX m13)
+- Engine: a program reset to idle closes the open cycle ABORTED if `has_completion_signal`, else COMPLETED
+  (engine ~line 329). `has_completion_signal` is learned (set True on the first counter/marker edge) and
+  remembered across restarts (store.register_machine). So the FIRST cycles of a brand-new counter machine,
+  before its counter is first seen to tick, were classed COMPLETED on reset. On the CLX the first two short
+  cycles (reset mid-program) became COMPLETED and skewed the median.
+- Fix: a driver can declare `completion_counter = True` (DMG MDC does - PartCounter is the workpiece counter).
+  collector seeds has_completion_signal from it (and from `completion_counter` in config) so resets are ABORTED
+  from poll 1. Other drivers keep learning dynamically (a present-but-unused counter must not force aborts).
+- History cleanup: `run.py --fix-reset-aborts <id>` (fix_reset_aborts_pi.bat) reclassifies past COMPLETED/RESET
+  cycles -> ABORTED (parts 0) for one machine. Used once on the CLX for the two cold-start cycles.
+
+## 5j. External tool managers: Soflex on older Hermles (2026-11-30, report from another shop)
+- An outside user (two older Hermles, extra tool magazine run by Soflex) got a critical communication error
+  between machine and Soflex when the monitor read tool data; the whole magazine was lost and had to be
+  reloaded (twice before they found the cause). Newer Hermles whose magazine the control manages: no problem.
+- Likely cause (not proven): Soflex keeps the TNC tool table in sync from outside; our table reads (single
+  fields via read_data_path on the iTNC 530, the whole tool.t on the TNC 640) collide with its writes.
+- Advice: `read_tool = false` for such machines - then the HEIDENHAIN driver never touches the tool table
+  (_itnc false and _tool_address None). Warning in README (Tools) and in the setting's help (help_for heidenhain).
+- To test in steps: 1) read_tool off - stable means the table reads were the cause; still failing means the
+  second DNC connection itself. 2) Possible addition (not built): tool number from the PLC only, never the table.
+- Their TNC 430s: no program status over LSV2; would need Hermle's own run markers (do not guess addresses).
+
+## 5i. E-mail notifications, phase 1 (2026-11-27)
+- `machine_monitor/notify.py` Notifier: thread every 15 s reads store._live (state, state_since) and open alarms
+  (alarms.end_ts IS NULL) - never the machines. Triggers: new alarm (not older than alarm_max_age_min when first
+  seen, so a restart does not re-mail; skip "M:" messages; skip door/guard open (notify.DOOR_RE, "skip_doors", default on); deny list, "<id>: text" = one machine; cooldown via the
+  notifications table), WAIT_ROBOT / WAITING / OFFLINE longer than N min, once per episode (key = state_since).
+  Only machines with a running worker (active=lambda: rt.workers) - switched-off machines are not mailed.
+- Mail: 365 direct send default (port 25, STARTTLS, no login, host from the sender's domain); user decided internal
+  recipients only (2026-11-27). Settings in data/notify.json (0600), edited via GET /api/notify, POST
+  /api/settings/notify(-test), admin token. Log table `notifications` (shown as "Last e-mails"). Not in demo mode.
+- Working hours (built 2026-11-27): send_when always|outside|inside, work_days "0,1,2,3,4" (Mon=0), work_start/
+  work_end HH:MM (end < start = night shift, the after-midnight part belongs to the day before). check() does
+  nothing outside the window (nothing marked sent); alarm age counts from max(alarm start, window_start()) so an
+  alarm left active when the window opens is mailed once; waits/offline are mailed if still going on.
+- Plan, not built yet: phase 2 morning summary, "stopped in AUTO mid-part" trigger, a "don't e-mail
+  this again" link in the e-mail; phase 3 shift/day summary e-mail.
+
+## 5h. DMG MDC alarms (2026-11-27, CLX m13)
+- The MDC Alarms folder (ns=1;s=Alarms.<area>_<number>-<Field>) holds EVERY condition the control has known,
+  not only active ones: 39 entries, 3 ActiveState 'Active'. Each has NativeAlarmId, ActiveState, Retain, Time,
+  ReceiveTime, Message, Severity (801 alarm / 401 'M:' message). NumberOfActiveAlarms counts alarms only (1).
+  The first driver read all 39 as active, stamped with the poll time -> dozens of "simultaneous" alarms.
+- read_alarms now: browse folder children (names) -> batch read -ActiveState -> for Active ones batch read
+  -Message and -Time. code = number after '_' (51_700051 -> 700051). Returns "ts" = the alarm's own Time.
+- collector.track_alarms opens a new alarm at its own "ts" when given (sane range); store.alarm_open continues
+  an existing row with the same machine/code/text/start (+-1 s) instead of inserting a duplicate after a restart.
+- `--clear-alarms <id>` / clear_alarms_pi.bat (stops the service, clears, starts) wipes one machine's history.
+
+## 5f. DMG MORI MDC OPC UA driver (2026-11-25, CLX 450TC m13)
+- DMG machines with an IoTconnector/CELOS expose a Machine Data Connector OPC UA server, NOT native SINUMERIK.
+  `--probe <ip> --control siemens` connected (4840, anonymous, unencrypted) but every /Channel/State path was
+  BadNodeIdUnknown. Added `--browse <ip>` (SiemensOpcUaDriver.browse_dump) to dump the whole address space.
+- Real nodes (browse of the CLX, MDC 2.22.4): flat `ns=2;s=PartCounter|PartCounterOverall|PartsDesired|
+  NumberOfActiveAlarms|EmergencyStop|MachineSerialNumber|CurrentRunTime`; channel `ns=2;s=Channel_<n>-
+  ExecutionState|ControllerMode|CurrentNcProgram|NumberOfActiveTool|ToolName|Feed/Rapid/MainSpindleOverride`.
+  ExecutionState 1 Running/2 Interrupted/3 Idle/0 Undefined; ControllerMode 1 Automatic/2 MdaMdi/3 JogManual.
+  Active alarms (count>0) under MessagesAndAlarms/Alarms/<number>/Message (+ /Time).
+- `drivers/dmg_mdc.py` DmgMdcDriver subclasses SiemensOpcUaDriver (reuses connect/client), control "dmgmdc".
+  read() maps the above; read_alarms() polls NumberOfActiveAlarms and browses the Alarms folder (MDC sends no
+  A&C events). No commissioning of the IoTconnector needed - this is the route that avoids the CELOS MTConnect
+  path. Not yet run live in the monitor; mapping tested against the real browse values.
+
 ## 5e. Settings page (Nov 2026)
 
 - ⚙ Settings in the header: admin password (first visit sets it; `reset_admin_pi.bat` /

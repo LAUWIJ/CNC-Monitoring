@@ -171,6 +171,14 @@ class Store:
     # ------------------------------------------------------------------ alarms (display only)
     def alarm_open(self, mid: str, code: str, text: str, ts: float) -> int:
         with self.lock:
+            # the same alarm with the same start (its own time, read again after a restart or reconnect):
+            # continue that row instead of logging it twice
+            row = self.db.execute("SELECT id FROM alarms WHERE machine_id=? AND code=? AND text=? "
+                                  "AND ABS(start_ts-?) < 1 ORDER BY id DESC LIMIT 1", (mid, code, text, ts)).fetchone()
+            if row:
+                self.db.execute("UPDATE alarms SET end_ts=NULL WHERE id=?", (row[0],))
+                self.db.commit()
+                return row[0]
             cur = self.db.execute("INSERT INTO alarms(machine_id,code,text,start_ts) VALUES(?,?,?,?)",
                                   (mid, code, text, ts))
             self.db.commit()
@@ -560,6 +568,29 @@ class Store:
                 # median of the last 10 runs = what the program does now (after optimising)
                 r["recent_median_s"] = statistics.median(durs[:10]) if durs else None
         return rows
+
+    def clear_alarms(self, mid: str) -> int:
+        """Delete one machine's whole alarm history (e.g. after a driver logged it wrongly)."""
+        with self.lock:
+            n = self.db.execute("DELETE FROM alarms WHERE machine_id=?", (mid,)).rowcount
+            self.db.commit()
+            return n
+
+    def reset_cycles_to_aborted(self, mid: str, dry_run: bool = False) -> list:
+        """Cold-start cleanup: on a machine that has a part counter, a cycle ended by RESET without the counter
+        advancing is an abort. Cycles logged before the engine knew the machine had a counter were marked
+        COMPLETED/RESET. Reclassify those to ABORTED (parts 0). Only touches end_reason='RESET' COMPLETED cycles."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT start_ts, end_ts, duration_s, program FROM cycles "
+                "WHERE machine_id=? AND result='COMPLETED' AND end_reason='RESET' ORDER BY start_ts", (mid,)
+            ).fetchall()
+            if rows and not dry_run:
+                self.db.execute(
+                    "UPDATE cycles SET result='ABORTED', parts=0 "
+                    "WHERE machine_id=? AND result='COMPLETED' AND end_reason='RESET'", (mid,))
+                self.db.commit()
+            return [dict(r) for r in rows]
 
     def merge_split_cycles(self, max_fragment_s: float = 15.0, dry_run: bool = False) -> list:
         """Repair history written before the 'counter before program end' fix: a part that was split

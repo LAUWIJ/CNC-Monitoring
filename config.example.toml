@@ -142,3 +142,12 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # device = "LATHE1"            # only when the agent serves several devices
 # path = "path1"               # lathes with two paths/turrets: which one counts (default: the first)
 # part_count_subtype = "ALL"   # PartCount subType to use when there are several (ALL, GOOD, ...)
+
+# --- DMG MORI machine with an IoTconnector / CELOS (MDC OPC UA server) ---------------------------
+# [[machine]]
+# id = "m14"
+# name = "CLX 450TC"
+# control = "dmgmdc"          # DMG MORI Machine Data Connector - its own OPC UA address space
+# host = "192.168.1.50"       # the IoTconnector's IP (OPC UA on 4840, anonymous)
+# channel = 1                 # only for multi-channel machines (default 1)
+#   discover the server first with:  python run.py --browse 192.168.1.50   (or browse_opcua_pi.bat)

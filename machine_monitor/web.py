@@ -35,7 +35,8 @@ def cached(key, fn, span: float):
     return val
 
 
-def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settings=None, defaults=None):
+def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settings=None, defaults=None,
+                 notifier=None):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -108,6 +109,11 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                 if u.path == "/api/settings":
                     self._admin()
                     return self._json(settings.machines())
+                if u.path == "/api/notify":
+                    self._admin()
+                    if notifier is None:
+                        return self._json({"available": False})
+                    return self._json({"available": True, **notifier.settings()})
                 if u.path == "/api/alarms":
                     if not mid:
                         return self._send(400, b'{"error": "machine required"}', "application/json")
@@ -162,6 +168,12 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                 return self._json(settings.delete(str(body.get("id", ""))))
             if path == "/api/settings/test":
                 return self._json(settings.test(body, defaults))
+            if path in ("/api/settings/notify", "/api/settings/notify-test"):
+                if notifier is None:
+                    raise PermissionError("notifications are not available")
+                if path.endswith("-test"):
+                    return self._json(notifier.test(body))
+                return self._json(notifier.save(body))
             return self._send(404, b"not found", "text/plain")
 
         # ---------------------------------------------------------------- program transfer
@@ -266,9 +278,10 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
 
 
 def serve(store: Store, host: str, port: int, plc_jobs=None, transfers=None, source_url=None,
-          settings=None, defaults=None) -> ThreadingHTTPServer:
+          settings=None, defaults=None, notifier=None) -> ThreadingHTTPServer:
     from . import __version__, LICENSE, SOURCE_URL
     about = {"version": __version__, "license": LICENSE, "source_url": source_url or SOURCE_URL}
-    srv = ThreadingHTTPServer((host, port), make_handler(store, plc_jobs, transfers, about, settings, defaults))
+    srv = ThreadingHTTPServer((host, port), make_handler(store, plc_jobs, transfers, about, settings, defaults,
+                                                            notifier))
     srv.daemon_threads = True
     return srv

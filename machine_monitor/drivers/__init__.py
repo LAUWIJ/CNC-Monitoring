@@ -12,6 +12,9 @@ def make_driver(cfg: dict) -> Driver:
     if control in ("fanuc", "focas"):
         from .fanuc_focas import FanucFocasDriver
         return FanucFocasDriver(cfg)
+    if control in ("dmgmdc", "mdc", "dmg"):
+        from .dmg_mdc import DmgMdcDriver
+        return DmgMdcDriver(cfg)
     if control in ("mtconnect", "mtc"):
         from .mtconnect import MTConnectDriver
         return MTConnectDriver(cfg)

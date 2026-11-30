@@ -211,11 +211,13 @@ main { padding: 20px 24px 40px; display: grid; gap: 20px; }
 .xdlgb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 /* settings */
 #setDlg { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text);
-  width: min(860px, 96vw); max-height: 92vh; padding: 18px 22px; }
+  width: min(860px, 96vw); max-height: 92vh; padding: 18px 22px; box-sizing: border-box; overflow: hidden; }
+#setDlg[open] { display: flex; flex-direction: column; }
+#setBody { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
 #setDlg::backdrop { background: rgba(0,0,0,.35); }
 .sethd { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
 .sethd h2 { margin: 0; }
-#setDlg input[type=text], #setDlg input[type=password], #setDlg input[type=number], #setDlg select, #setDlg textarea {
+#setDlg input[type=text], #setDlg input[type=password], #setDlg input[type=number], #setDlg select, #setDlg textarea, #setDlg input[type=time] {
   font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
 #setDlg input[type=text], #setDlg input[type=password], #setDlg input[type=number], #setDlg textarea { width: 100%; }
 #setDlg textarea { resize: vertical; box-sizing: border-box; }
@@ -231,6 +233,10 @@ main { padding: 20px 24px 40px; display: grid; gap: 20px; }
 .smsg { margin-top: 10px; font-size: 13px; }
 .smsg.err { color: var(--alarm); }
 .smsg.ok { color: var(--running); }
+#setDlg td.bad { color: var(--alarm); }
+#setDlg .ndays { display: flex; flex-wrap: wrap; gap: 4px 12px; } #setDlg .ndays label { display: inline-flex; gap: 4px; align-items: center; }
+#setDlg .ntimes { margin-top: 6px; display: flex; gap: 8px; align-items: center; } #setDlg .ntimes input { width: auto; }
+#setDlg details.sadv { margin-top: 12px; } #setDlg details.sadv summary { cursor: pointer; color: var(--text2); margin-bottom: 8px; }
 #setDlg pre { background: var(--bg); border: 1px solid var(--grid); border-radius: 8px; padding: 8px 10px; font-size: 12px;
   white-space: pre-wrap; margin: 10px 0 0; }
 #setDlg table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -317,6 +323,7 @@ tr.sel { background: var(--grid); }
   <h1><a href="./" id="home" title="All machines">Machine Monitoring</a></h1>
   <div class="seg" id="ranges">
     <button data-r="today" class="on">Today</button>
+    <button data-r="2h">Last 2 h</button>
     <button data-r="8h">Last 8 h</button>
     <button data-r="24h">Last 24 h</button>
     <button data-r="7d">Last 7 days</button>
@@ -562,7 +569,7 @@ function perKey(p) {
 }
 function perParse(t) {
   let m;
-  if (["today", "8h", "24h", "7d"].includes(t)) return { range: t };
+  if (["today", "2h", "8h", "24h", "7d"].includes(t)) return { range: t };
   if ((m = t.match(/^last-(\d+)d$/))) return { per: { k: "r", days: Math.min(3660, +m[1]) } };
   if ((m = t.match(/^week-(\d{4}-\d\d-\d\d)$/))) return { per: { k: "c", u: "w", s: calStart("w", parseYmd(m[1])) } };
   if ((m = t.match(/^(\d{4})-Q([1-4])$/))) return { per: { k: "c", u: "q", s: new Date(+m[1], 3 * (+m[2] - 1), 1) } };
@@ -581,6 +588,7 @@ function window_() {
     const [s, e] = perBounds(per).map((d) => d.getTime() / 1000);
     return [s, Math.max(s, Math.min(e, now)), e];
   }
+  if (range === "2h") return [now - 2 * 3600, now, now];
   if (range === "8h") return [now - 8 * 3600, now, now];
   if (range === "24h") return [now - 86400, now, now];
   if (range === "7d") return [now - 7 * 86400, now, now];
@@ -1833,14 +1841,97 @@ function showList() {
       <td>${esc(m.values.transfer ? xferLabel[m.values.transfer] : "-")}</td><td>${m.wait.length || ""}</td>
       <td class="r"><button type="button" class="btn sec" data-edit="${i}">Edit</button></td></tr>`).join("") ||
       `<tr><td colspan="6" class="hint">No machines yet.</td></tr>`}</tbody></table>
-    <div class="sbar"><button type="button" class="btn" id="sAdd">+ Add machine</button><span class="spacer"></span>
+    <div class="sbar"><button type="button" class="btn" id="sAdd">+ Add machine</button>
+      <button type="button" class="btn sec" id="sNotify">✉ E-mail notifications</button><span class="spacer"></span>
       <button type="button" class="btn sec" id="sLogout">Log out</button></div>`;
   setBody.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => showEdit(ms[+b.dataset.edit]));
   $("#sAdd").onclick = () => {
     let n = ms.length + 1; while (ms.some((m) => m.id === "m" + n)) n++;
     showEdit({ id: "m" + n, control: "fanuc", values: {}, wait: [], other: [], isNew: true });
   };
+  $("#sNotify").onclick = () => showNotify();
   $("#sLogout").onclick = async () => { try { await sapi("api/admin/logout", {}); } catch (e) {} SET.token = ""; sessionStorage.removeItem("mmAdmin"); $("#setDlg").close(); };
+}
+// ---- e-mail notifications (data/notify.json on the monitor)
+async function showNotify() {
+  $("#setTitle").textContent = "E-mail notifications";
+  setBody.innerHTML = `<p class="hint">Reading …</p>`;
+  let d;
+  try { d = await sapi("api/notify"); } catch (e) { setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
+  if (!d.available) { setBody.innerHTML = `<p class="hint">Not available on this monitor.</p>`; return; }
+  const c = d.settings;
+  const num = (k, lbl, help) => `<label for="n_${k}">${lbl}</label><div><input type="number" min="0" id="n_${k}" value="${esc(c[k])}">${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
+  const chk = (k, lbl, help) => `<label for="n_${k}">${lbl}</label><div><div class="chk"><input type="checkbox" id="n_${k}" ${c[k] ? "checked" : ""}></div>${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
+  const txt = (k, lbl, ph, help) => `<label for="n_${k}">${lbl}</label><div><input type="text" id="n_${k}" value="${esc(c[k])}" placeholder="${esc(ph || "")}">${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
+  const area = (k, lbl, ph, help) => `<label for="n_${k}">${lbl}</label><div><textarea id="n_${k}" rows="3" spellcheck="false" placeholder="${esc(ph || "")}">${esc(c[k])}</textarea>${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
+  const when = (t) => new Date(t * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  setBody.innerHTML = `
+    <p class="hint" style="margin:0 0 10px">One e-mail when a problem starts - not again while it lasts. Every alarm is e-mailed except the ones on the "Don't e-mail" list, so a new kind of problem is never missed.</p>
+    <div class="sgrid">
+      ${chk("enabled", "E-mail on", "")}
+      ${txt("sender", "Sender", "monitoring@company.nl", "An address in your own domain.")}
+      ${area("recipients", "Recipients", "one address per line", "Microsoft 365 direct send only delivers to addresses in your own domain.")}
+      <label for="n_send_when">When</label><div><select id="n_send_when">
+        ${[["always", "Always"], ["outside", "Only outside working hours"], ["inside", "Only during working hours"]]
+          .map(([k, l]) => `<option value="${k}" ${c.send_when === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <div class="shelp">A problem that is still there when working hours end is e-mailed at that moment.</div></div>
+      <label>Working hours</label><div><div class="ndays">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d, i) =>
+          `<label><input type="checkbox" data-day="${i}" ${String(c.work_days).split(",").includes(String(i)) ? "checked" : ""}> ${d}</label>`).join("")}</div>
+        <div class="ntimes"><input type="time" id="n_work_start" value="${esc(c.work_start)}"> to <input type="time" id="n_work_end" value="${esc(c.work_end)}"></div>
+        <div class="shelp">An end before the start is a night shift past midnight.</div></div>
+      ${chk("alarms", "Alarms", "Every new alarm, except the list below.")}
+      ${chk("skip_doors", "Skip door open", "Don't e-mail door / guard open alarms (\"Machine guard is open\", \"DOOR NOT CLOSED\", …).")}
+      ${chk("skip_messages", "Skip messages", "Don't e-mail texts starting with \"M:\" (DMG messages such as the Safety Integrated test stop).")}
+      ${area("deny", "Don't e-mail", "PROBE FAIL\nm13: 700051", "One per line, number or part of the text (whole words, any case). Start with a machine ID and \":\" for one machine only.")}
+      ${num("wait_robot_min", "Waiting for robot (min)", "E-mail when longer than this. 0 = off.")}
+      ${num("wait_operator_min", "Waiting for operator (min)", "Also tool life used up and alarms set as \"waiting for operator\". 0 = off.")}
+      ${num("offline_min", "Offline (min)", "0 = off.")}
+      ${num("cooldown_min", "Same alarm again after (min)", "")}
+      ${txt("dashboard_url", "Dashboard address", location.origin, "For the link in the e-mail.")}
+    </div>
+    <details class="sadv"><summary>Mail server</summary><div class="sgrid">
+      ${txt("smtp_host", "SMTP server", c.host_used || "", "Empty = Microsoft 365 direct send for the sender's domain" + (c.host_used ? ` (${esc(c.host_used)}).` : "."))}
+      ${num("smtp_port", "Port", "25 for 365 direct send.")}
+      ${chk("starttls", "STARTTLS", "")}
+      ${txt("username", "User", "", "Empty for 365 direct send (allowed from the building's own IP).")}
+      <label for="n_password">Password</label><div><input type="password" id="n_password" autocomplete="new-password" placeholder="${c.password.set ? "(unchanged - type to replace)" : ""}">
+        ${c.password.set ? `<label class="shelp"><input type="checkbox" id="n_password_clear"> remove the stored password</label>` : ""}</div>
+    </div></details>
+    <div class="sbar"><button type="button" class="btn" id="nSave">Save</button>
+      <button type="button" class="btn sec" id="nTest">Send test e-mail</button><span class="spacer"></span>
+      <button type="button" class="btn sec" id="nBack">‹ Machines</button></div>
+    <h3 class="dh" style="margin-top:16px">Last e-mails</h3>
+    <div class="scroll"><table><thead><tr><th>When</th><th>Machine</th><th>Subject</th><th>Result</th></tr></thead><tbody id="nLog"></tbody></table></div>`;
+  const logRows = (log) => (log || []).map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(r.machine_id || "")}</td><td>${esc(r.subject || "")}</td>
+        <td class="${r.result === "sent" ? "" : "bad"}">${esc(r.result || "")}</td></tr>`).join("") || `<tr><td colspan="4" class="hint">None yet.</td></tr>`;
+  $("#nLog").innerHTML = logRows(d.log);
+  setBody.querySelector("details.sadv").addEventListener("toggle", (ev) => {
+    if (ev.target.open) ev.target.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+  const refreshLog = async () => { try { $("#nLog").innerHTML = logRows((await sapi("api/notify")).log); } catch (e) {} };
+  const read = () => {
+    const o = {};
+    for (const k of Object.keys(c)) {
+      const el = $("#n_" + k); if (!el || k === "password") continue;
+      o[k] = el.type === "checkbox" ? el.checked : el.value;
+    }
+    const pw = $("#n_password").value; if (pw) o.password = pw;
+    if ($("#n_password_clear")?.checked) o.password_clear = true;
+    if (!o.dashboard_url) o.dashboard_url = location.origin;
+    o.work_days = [...setBody.querySelectorAll("[data-day]")].filter((x) => x.checked).map((x) => x.dataset.day).join(",");
+    return o;
+  };
+  $("#nBack").onclick = () => showList();
+  $("#nSave").onclick = async () => {
+    try { await sapi("api/settings/notify", read()); setMsg("Saved.", "ok"); refreshLog(); } catch (e) { setMsg(e.message, "err"); }
+  };
+  $("#nTest").onclick = async () => {
+    setMsg("Sending …");
+    try {
+      const r = await sapi("api/settings/notify-test", read());
+      setMsg(r.result === "sent" ? `Test e-mail sent via ${r.host} - check the inbox (and spam).` : `Not sent: ${r.result}`, r.result === "sent" ? "ok" : "err");
+      refreshLog();
+    } catch (e) { setMsg(e.message, "err"); }
+  };
 }
 function fieldHtml(f, m) {
   const v = m.values[f.key], id = "sf_" + f.key;

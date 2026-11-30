@@ -23,6 +23,7 @@ CONTROLS = [
     ("siemens", "SIEMENS SINUMERIK (OPC UA)", 4840),
     ("heidenhain", "HEIDENHAIN TNC (LSV2)", 19000),
     ("mtconnect", "MTConnect (agent or adapter)", 5000),
+    ("dmgmdc", "DMG MORI MDC (OPC UA)", 4840),
 ]
 TRANSFER_CONTROLS = ("fanuc", "siemens", "heidenhain")
 REAL = [c[0] for c in CONTROLS]
@@ -34,6 +35,8 @@ FIELDS = [
      "help_for": {"mtconnect": "An IP address, or a full URL such as http://192.168.1.14:5000"}},
     {"key": "port", "label": "Port", "type": "int", "controls": REAL, "help": "Empty = the control's usual port"},
     {"key": "enabled", "label": "Monitor this machine", "type": "bool", "default": True},
+    {"key": "channel", "label": "NC channel", "type": "int", "controls": ["dmgmdc"], "default": 1,
+     "help": "Which NC channel to read (default 1). Only for multi-channel machines."},
     {"key": "username", "label": "OPC UA user", "type": "text", "controls": ["siemens"]},
     {"key": "password", "label": "OPC UA password", "type": "password", "controls": ["siemens"]},
     {"key": "security", "label": "Encryption", "type": "select", "controls": ["siemens"], "default": "",
@@ -55,7 +58,9 @@ FIELDS = [
      "help": "Empty = found automatically by \"Copy from control\". E.g. D17032"},
     {"key": "plc_messages", "label": "Read PLC messages", "type": "bool", "controls": ["heidenhain"], "default": True},
     {"key": "read_tool", "label": "Read the tool in the spindle", "type": "bool",
-     "controls": ["fanuc", "heidenhain", "siemens"], "default": True},
+     "controls": ["fanuc", "heidenhain", "siemens"], "default": True,
+     "help_for": {"heidenhain": "Off for a machine with an external tool manager (e.g. Soflex on a Hermle): reading "
+                                "the tool table can disturb it. Off = no tool, names or tool life."}},
     {"key": "device", "label": "Device name", "type": "text", "controls": ["mtconnect"],
      "help": "Only when the agent serves several devices"},
     {"key": "path", "label": "Path / turret", "type": "text", "controls": ["mtconnect"],

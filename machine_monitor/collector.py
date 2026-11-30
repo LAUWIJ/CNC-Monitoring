@@ -47,7 +47,14 @@ class MachineWorker(threading.Thread):
         if ctrl == "simulator":               # show which control it imitates, clearly marked as demo
             ctrl = f"{mcfg.get('flavor', 'sim')} · demo"
         has_sig = store.register_machine(self.id, mcfg.get("name", self.id), ctrl)
-        self.engine = CycleEngine(self.id, engine_config(defaults, mcfg), has_completion_signal=has_sig)
+        # Some controls expose a part counter that IS the completion signal (e.g. DMG MORI MDC PartCounter).
+        # Trust it from the first poll, so a program reset that didn't advance the counter is ABORTED, not
+        # COMPLETED, even on the very first cycles before the counter has been seen to tick. Config can force it.
+        forced = mcfg.get("completion_counter")
+        if forced is None:
+            forced = getattr(self.driver, "completion_counter", False)
+        self.engine = CycleEngine(self.id, engine_config(defaults, mcfg),
+                                  has_completion_signal=bool(has_sig or forced))
         self.stop_evt = threading.Event()
         self.connected = False
         self._last_live = 0.0
@@ -186,12 +193,14 @@ class MachineWorker(threading.Thread):
         for a in alarms:
             k = (str(a.get("code") or "").strip(), str(a.get("text") or "").strip())
             if k != ("", ""):
-                now[k] = True
+                # the control's own time of the alarm when it gives one (DMG MDC), else when it was read
+                t0 = a.get("ts")
+                now[k] = t0 if isinstance(t0, (int, float)) and ts - 30 * 86400 < t0 <= ts + 60 else ts
         for k in [k for k in self._alarm_open if k not in now]:
             self.store.alarm_close(self._alarm_open.pop(k), ts)
-        for k in now:
+        for k, t0 in now.items():
             if k not in self._alarm_open:
-                self._alarm_open[k] = self.store.alarm_open(self.id, k[0], k[1], ts)
+                self._alarm_open[k] = self.store.alarm_open(self.id, k[0], k[1], min(t0, ts))
 
     def close_alarms(self, ts: float):
         for rid in self._alarm_open.values():
