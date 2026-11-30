@@ -62,6 +62,11 @@ _OPEN = r"(?:open(?:ed)?|unlocked|not\s+(?:closed|locked)|niet\s+(?:dicht|geslot
 DOOR_RE = re.compile(rf"(?<!\w){_DOOR}(?!\w)(?:\W+\w+){{0,3}}?\W+{_OPEN}(?!\w)|(?<!\w)open(?:ed)?\s+{_DOOR}(?!\w)", re.I)
 
 
+STATE_LABELS = {"RUNNING": "Running", "SETUP": "Setup / MDI", "WARMUP": "Warm-up", "PAUSED": "Paused",
+                "WAITING": "Waiting for operator", "WAIT_ROBOT": "Waiting for robot", "IDLE": "Stationary",
+                "ALARM": "Alarm", "OFFLINE": "Offline"}
+
+
 def is_door_open(text: str) -> bool:
     return bool(DOOR_RE.search(text or ""))
 
@@ -288,8 +293,14 @@ class Notifier:
         s = int(max(0, s))
         return f"{s // 3600} h {s % 3600 // 60:02d} min" if s >= 3600 else f"{s // 60} min"
 
-    def _describe(self, live: dict) -> str:
+    def _describe(self, live: dict, now: float = None) -> str:
         parts = []
+        st = live.get("state")
+        if st:
+            since = live.get("state_since")
+            parts.append(f"State now: {STATE_LABELS.get(st, st.title())}" + (
+                f" since {time.strftime('%H:%M', time.localtime(since))} ({self._dur((now or time.time()) - since)})"
+                if since else ""))
         if live.get("program"):
             parts.append(f"Program: {live['program']}")
         if live.get("tool"):
@@ -331,7 +342,7 @@ class Notifier:
                     subj = f"[{name}] {what} for {self._dur(now - since)}" + (f" - {why}" if why else "")
                     body = (f"{name} has been {what} since {time.strftime('%H:%M', time.localtime(since))} "
                             f"({self._dur(now - since)}).\n" + (f"Reason: {why}\n" if why else "") +
-                            self._describe(live) + self._link(mid))
+                            self._describe(live, now) + self._link(mid))
                     res = self.send(subj, body)
                     self._log(mid, kind, f"{kind}:{since}", subj, res)
                     sent.append((mid, subj))
@@ -361,7 +372,7 @@ class Notifier:
                 subj = f"[{name}] alarm {code} {text}".replace("  ", " ").strip()[:150]
                 body = (f"{name}: alarm {code} {text}\n"
                         f"Since {time.strftime('%H:%M', time.localtime(a['start_ts']))}.\n" +
-                        self._describe(live) + self._link(mid) +
+                        self._describe(live, now) + self._link(mid) +
                         "\n\nTo stop e-mails for this alarm: add it to \"Don't e-mail\" on the Settings page.")
                 res = self.send(subj, body)
                 self._log(mid, "alarm", key, subj, res)

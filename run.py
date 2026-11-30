@@ -359,7 +359,7 @@ def main():
     if args.add_machine:
         if not (args.control and args.host):
             sys.exit("--add-machine needs --control and --host, e.g.: "
-                     "python run.py --add-machine m14 --control fanuc --host 192.168.1.30")
+                     "python run.py --add-machine m14 --control fanuc --host 192.168.1.40")
         if not os.path.exists(args.config):
             with open(args.config, "w", encoding="utf-8") as f:
                 f.write(NEW_CONFIG)

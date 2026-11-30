@@ -187,3 +187,13 @@ def test_active_alarm_mailed_once_even_with_short_cooldown(tmp_path):
     assert len(n.check(now)) == 1
     for k in range(1, 15):                              # still active a minute later, and later: no repeats
         assert n.check(now + 60 * k) == []
+
+
+def test_mail_shows_current_state(tmp_path):
+    n, st, sent = make(tmp_path)
+    now = time.time()
+    st.alarm_open("m13", "65578", "PROBE FAIL", now - 30)
+    live(st, "m13", "ALARM", now - 125)
+    n.check(now)
+    body = sent[0][1]
+    assert "State now: Alarm since " in body and "(2 min)" in body

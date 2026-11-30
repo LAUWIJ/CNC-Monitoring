@@ -5,7 +5,7 @@ rem   For a server whose layout we don't know yet, e.g. DMG MORI MDC. No port ->
 rem   Result also in data\monitor_pi.log
 cd /d "%~dp0"
 call pi\pi_settings.bat
-if "%~1"=="" (echo usage: browse_opcua_pi.bat ^<ip-or-id^> [port]   e.g.  browse_opcua_pi.bat 192.168.1.34 & pause & exit /b 1)
+if "%~1"=="" (echo usage: browse_opcua_pi.bat ^<ip-or-id^> [port]   e.g.  browse_opcua_pi.bat 192.168.1.45 & pause & exit /b 1)
 set PORTARG=
 if not "%~2"=="" set PORTARG=--port %~2
 if not exist data mkdir data

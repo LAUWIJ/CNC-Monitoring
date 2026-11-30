@@ -60,7 +60,7 @@ master copy; the Pi never needs access to the PC. Address of the Pi: `pi\pi_sett
 | `rollback_pi.bat` | back to the version before the last deploy |
 | `logs_pi.bat` | status + log of the Pi (copied to `data\monitor_pi.log`) |
 | `probe_pi.bat m9` | `--probe` for one machine, run on the Pi |
-| `probe_ip_pi.bat 192.168.1.34 siemens` | `--probe` for an IP **not in config** (control + optional port); OPC UA tries 4840 and 4848 |
+| `probe_ip_pi.bat 192.168.1.45 siemens` | `--probe` for an IP **not in config** (control + optional port); OPC UA tries 4840 and 4848 |
 | `backup_pi.bat` | copy the newest nightly database backup to `backups\` on the PC |
 
 One `config.toml` serves both: on Linux a Windows `fwlib_path` is ignored and the right `.so` is picked

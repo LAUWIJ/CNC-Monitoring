@@ -62,7 +62,7 @@ history is stored under it). Then either let them use the dashboard (⚙ Setting
 connection test), or:
 
 ```
-python run.py --add-machine m14 --control fanuc --host 192.168.1.30 --name "Puma 2600"
+python run.py --add-machine m14 --control fanuc --host 192.168.1.40 --name "Puma 2600"
 python run.py --probe m14              (read-only: connects and shows what the control reports)
 ```
 

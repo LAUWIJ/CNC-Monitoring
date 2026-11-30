@@ -6,7 +6,7 @@ rem   OPC UA (siemens) without a port tries 4840 and 4848.
 rem   Result also in data\monitor_pi.log
 cd /d "%~dp0"
 call pi\pi_settings.bat
-if "%~1"=="" (echo usage: probe_ip_pi.bat ^<ip^> [control] [port]   e.g.  probe_ip_pi.bat 192.168.1.34 siemens & pause & exit /b 1)
+if "%~1"=="" (echo usage: probe_ip_pi.bat ^<ip^> [control] [port]   e.g.  probe_ip_pi.bat 192.168.1.45 siemens & pause & exit /b 1)
 set CTRL=%~2
 if "%CTRL%"=="" set CTRL=mtconnect
 set PORTARG=
