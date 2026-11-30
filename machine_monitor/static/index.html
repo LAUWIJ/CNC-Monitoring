@@ -55,7 +55,8 @@ input[type=date], input[type=search], select { font: inherit; padding: 5px 8px; 
 .ppanel label { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 6px; }
 @media (max-width: 700px) { .ppanel { grid-template-columns: 1fr; } }
 .updated { color: var(--muted); font-size: 12px; }
-main { padding: 20px 24px 40px; display: grid; gap: 20px; }
+main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.panel, .row2 > * { min-width: 0; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
 
 /* machine cards */
@@ -316,6 +317,45 @@ tr.sel { background: var(--grid); }
 #tip b { font-weight: 650; }
 #trend svg { display: block; width: 100%; }
 #trend text { fill: var(--muted); font-size: 11px; }
+
+/* ---- phone ---- */
+.tw, .panel :has(> table) { overflow-x: auto; }
+@media (max-width: 640px) {
+  header { position: static; padding: 10px 12px; gap: 8px; }
+  header h1 { flex: 1 1 auto; margin: 0; font-size: 17px; }
+  header #updated { order: 1; }
+  header #setBtn { order: 2; }
+  header #ranges { order: 3; flex: 1 1 100%; }
+  header #ranges button { flex: 1 1 0; padding: 7px 4px; }
+  header .lw { display: none; }
+  header #per { order: 4; }
+  header #machineFilter { order: 5; flex: 1 1 0; min-width: 0; }
+  header #allBack { display: none; }        /* the machine list has "All machines" */
+  header #search { order: 7; flex: 1 1 100%; }
+  header .spacer { display: none; }
+  .ppanel { position: fixed; left: 8px; right: 8px; top: auto; max-height: 75vh; overflow-y: auto; }
+  main { padding: 12px 10px 32px; gap: 12px; }
+  .panel { padding: 12px; border-radius: 10px; }
+  .shop { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; padding: 12px 14px; }
+  .shop .sk .v { font-size: 22px; }
+  .shop .sk.main .v { font-size: 26px; }
+  .cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .cards:not(.single) .card { padding: 11px 13px; }
+  .cards:not(.single) .prog { margin-top: 8px; font-size: 18px; }
+  .cards:not(.single) .kpis { margin-top: 8px; }
+  .cards:not(.single) .kpi .v { font-size: 16px; }
+  .hd { flex-wrap: wrap; }
+  .hd .hint, #tlHint { flex: 1 1 100%; }
+  th, td { padding: 6px 6px; }
+  td { white-space: nowrap; }
+  .scroll { max-height: 60vh; }
+  #detailParts .hbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lab val" "bar bar"; row-gap: 3px; }
+  #detailParts .hbar .lab { grid-area: lab; } #detailParts .hbar .val { grid-area: val; min-width: 0; }
+  #detailParts .hbar .track { grid-area: bar; height: 10px; }
+  #detailParts { margin-bottom: 10px; }
+  .xunder { grid-template-columns: minmax(0, 1fr); }
+  .xunder #xFetch { justify-self: start; }
+}
 </style>
 </head>
 <body>
@@ -323,10 +363,10 @@ tr.sel { background: var(--grid); }
   <h1><a href="./" id="home" title="All machines">Machine Monitoring</a></h1>
   <div class="seg" id="ranges">
     <button data-r="today" class="on">Today</button>
-    <button data-r="2h">Last 2 h</button>
-    <button data-r="8h">Last 8 h</button>
-    <button data-r="24h">Last 24 h</button>
-    <button data-r="7d">Last 7 days</button>
+    <button data-r="2h"><span class="lw">Last </span>2 h</button>
+    <button data-r="8h"><span class="lw">Last </span>8 h</button>
+    <button data-r="24h"><span class="lw">Last </span>24 h</button>
+    <button data-r="7d"><span class="lw">Last </span>7 days</button>
   </div>
   <div class="per" id="per">
     <button type="button" class="pstep" id="pPrev" title="Previous period" aria-label="Previous period">◀</button>
@@ -1172,7 +1212,9 @@ function renderDaily() {
     ms = [{ id: "__all", name: "All machines", all: true }, ...ms];
   }
   const one = !!mf && ms.length === 1;                // single machine: taller bars, patterns easier to see
-  const LBL = 170, PAD = 78, BAR = one ? 140 : 34, ROW = BAR + 12;    // PAD: room for the median label
+  const narrow = W < 560;
+  const LBL = narrow ? 0 : 170, NM = narrow ? 18 : 0, PAD = narrow ? 44 : 78, BAR = one ? 140 : 34;
+  const ROW = NM + BAR + 12;    // PAD: room for the median label
   const dw = (W - LBL - PAD) / days.length, gap = dw > 6 ? 2 : dw > 3 ? 1 : 0;
   const H = ms.length * ROW + 26;
   const order = Object.keys(STATES);
@@ -1195,10 +1237,10 @@ function renderDaily() {
     return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null;
   });
   ms.forEach((m, i) => {
-    const y = i * ROW + 6;
-    svg += m.all ? `<text class="name all" x="0" y="${y + 15}">All machines</text>`
+    const ny = i * ROW + 6 + (narrow ? 8 : 15), y = i * ROW + 6 + NM;
+    svg += m.all ? `<text class="name all" x="0" y="${ny}">All machines</text>`
       + `<line x1="0" x2="${W}" y1="${y + BAR + 5.5}" y2="${y + BAR + 5.5}" stroke="var(--border)"/>`
-      : `<text class="name" data-mid="${esc(m.id)}" x="0" y="${y + 15}">${esc(m.name.length > 22 ? m.name.slice(0, 21) + "…" : m.name)}</text>`;
+      : `<text class="name" data-mid="${esc(m.id)}" x="0" y="${ny}">${esc(!narrow && m.name.length > 22 ? m.name.slice(0, 21) + "…" : m.name)}</text>`;
     const md = dailyData[m.id] || {};
     days.forEach((d, j) => {
       const r = md[key(d)], X = LBL + j * dw;
@@ -1247,7 +1289,9 @@ function renderTimeline() {
   const mf = $("#machineFilter").value;
   const ms = overview.machines.filter((m) => !mf || m.id === mf);
   const one = !!mf && ms.length === 1;                // single machine: taller bars, patterns easier to see
-  const LBL = 170, PAD = 8, BAR = one ? 64 : 22, CBAR = one ? 18 : 8, ROW = BAR + CBAR + 16;
+  const narrow = W < 560;                             // phone: machine names above the bars, full width for the bars
+  const LBL = narrow ? 0 : 170, NM = narrow ? 18 : 0, PAD = 8, BAR = one ? 64 : 22, CBAR = one ? 18 : 8;
+  const ROW = NM + BAR + CBAR + 16;
   const x = (t) => LBL + (t - t0) / (t1 - t0) * (W - LBL - PAD);
   const H = ms.length * ROW + 26;
   let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}" xmlns="http://www.w3.org/2000/svg">`;
@@ -1255,7 +1299,11 @@ function renderTimeline() {
     <rect width="6" height="6" fill="var(--idle)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--offline)" stroke-width="3"/></pattern></defs>`;
   // axis
   const span = t1 - t0;
-  const step = span <= 3 * 3600 ? 900 : span <= 10 * 3600 ? 3600 : span <= 26 * 3600 ? 7200 : 86400;
+  // the smallest step that leaves room for its labels (an hourly axis doesn't fit on a phone)
+  const minPx = span > 26 * 3600 ? 70 : 46;
+  const step = [900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800].find(
+    (st) => st >= (span <= 3 * 3600 ? 900 : span <= 10 * 3600 ? 3600 : span <= 26 * 3600 ? 7200 : 86400)
+      && st / span * (W - LBL - PAD) >= minPx) || 604800;
   const base = new Date(t0 * 1000); base.setHours(0, 0, 0, 0);
   let first = base.getTime() / 1000; while (first < t0) first += step;
   svg += `<g class="axis">`;
@@ -1265,12 +1313,13 @@ function renderTimeline() {
     const d = new Date(t * 1000);
     const lab = step >= 86400 ? d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "numeric" })
       : d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
-    svg += `<text x="${X}" y="${H - 6}" text-anchor="middle">${lab}</text>`;
+    const anc = X < 24 ? "start" : X > W - 24 ? "end" : "middle";       // first / last label stays inside
+    svg += `<text x="${X}" y="${H - 6}" text-anchor="${anc}">${lab}</text>`;
   }
   svg += `</g>`;
   ms.forEach((m, i) => {
-    const y = i * ROW + 6;
-    svg += `<text class="name" data-mid="${esc(m.id)}" x="0" y="${y + 15}">${esc(m.name.length > 22 ? m.name.slice(0, 21) + "…" : m.name)}</text>`;
+    svg += `<text class="name" data-mid="${esc(m.id)}" x="0" y="${i * ROW + 6 + (narrow ? 8 : 15)}">${esc(!narrow && m.name.length > 22 ? m.name.slice(0, 21) + "…" : m.name)}</text>`;
+    const y = i * ROW + 6 + NM;
     svg += `<rect x="${LBL}" y="${y}" width="${x(b) - LBL}" height="${BAR}" fill="var(--grid)" rx="3"/>`;
     curSegs[m.id] = liveSegs(m, b);
     curSegs[m.id].forEach((s, k) => {
@@ -1766,6 +1815,11 @@ $("#pApply").onclick = () => {
   if (b < a) [a, b] = [b, a];
   $("#pPanel").hidden = true; setPeriod(null, { k: "d", a, b }); refreshAll();
 };
+// phone: tables scroll sideways inside their panel instead of being cut off
+document.querySelectorAll("main table").forEach((t) => {
+  if (t.closest(".scroll, .tw")) return;
+  const w = document.createElement("div"); w.className = "tw"; t.parentNode.insertBefore(w, t); w.appendChild(t);
+});
 document.querySelectorAll("#ranges button").forEach((b) => b.onclick = () => { setPeriod(b.dataset.r, null); refreshAll(); });
 { const p0 = new URLSearchParams(location.search).get("period"), got = p0 && perParse(p0);
   setPeriod(got && got.range ? got.range : "today", got && got.per); }
