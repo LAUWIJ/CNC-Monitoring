@@ -72,9 +72,13 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 .hbar .val b { color: var(--text); }
 .stbox { display: flex; gap: 22px; align-items: center; }
 .stbox #detailStates { flex: 1; min-width: 0; }
-#detailDonut svg { display: block; }
-#detailDonut .big { font-size: 26px; font-weight: 700; fill: var(--text); }
-#detailDonut .small { font-size: 11px; fill: var(--text2); }
+#detailStack { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#detailStack:empty { display: none; }
+#detailStack .col { width: 44px; height: 180px; display: flex; flex-direction: column; gap: 2px;
+  border-radius: 6px; overflow: hidden; background: var(--grid); }
+#detailStack .seg { min-height: 2px; }
+#detailStack .big { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1; font-variant-numeric: tabular-nums; }
+#detailStack .small { font-size: 11px; color: var(--text2); }
 @media (max-width: 700px) { .stbox { flex-direction: column; align-items: stretch; } }
 #detailParts .hbar { grid-template-columns: minmax(150px, 290px) 1fr auto; }
 /* alarms & messages (detail view only, display only) */
@@ -457,7 +461,7 @@ tr.sel { background: var(--grid); }
     <p class="hint" id="detailSub" style="margin:-6px 0 14px"></p>
     <div class="row2">
       <div><h3 class="dh">Time per status</h3>
-        <div class="stbox"><div id="detailDonut"></div><div id="detailStates" class="hbars"></div></div></div>
+        <div class="stbox"><div id="detailStack"></div><div id="detailStates" class="hbars"></div></div></div>
       <div><h3 class="dh">Parts per program</h3><div id="detailParts" class="hbars"></div></div>
     </div>
     <div id="detailTools" hidden><h3 class="dh" id="detailToolsTitle">Tools</h3><div id="detailToolsBody"></div></div>
@@ -1522,34 +1526,26 @@ const fmtH = (s) => {                       // 3 h 12 min / 12 min / 45 s
   if (s >= 60) return `${Math.floor(s / 60)} min`;
   return `${s} s`;
 };
-// Donut: at-a-glance split. Max 6 slices (5 largest + "Other"); exact figures stay in the bars.
-function renderDonut(st, total, running) {
-  const host = $("#detailDonut");
+// Stacked column: at-a-glance split, fixed height, segments by share of the period (largest on top, same
+// order as the bars). Max 6 segments (5 largest + "Other"); exact figures stay in the bars.
+function renderStack(st, total, running) {
+  const host = $("#detailStack");
   if (!total) { host.innerHTML = ""; return; }
-  let slices = st.map(([k, v]) => ({ key: k, label: STATES[k].label, c: STATES[k].c, v }));
-  if (slices.length > 6) {
-    const rest = slices.slice(5);
-    slices = slices.slice(0, 5).concat([{ key: "OTHER", label: "Other (" + rest.map((r) => r.label).join(", ") + ")",
+  let segs = st.map(([k, v]) => ({ key: k, label: STATES[k].label, c: STATES[k].c, v }));
+  if (segs.length > 6) {
+    const rest = segs.slice(5);
+    segs = segs.slice(0, 5).concat([{ key: "OTHER", label: "Other (" + rest.map((r) => r.label).join(", ") + ")",
       c: "var(--muted)", v: rest.reduce((a, r) => a + r.v, 0) }]);
   }
-  const S = 180, R = 72, W = 26, C = 2 * Math.PI * R, GAP = slices.length > 1 ? 2 : 0;
-  let off = 0, svg = `<svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" role="img" aria-label="Time per status">`;
-  svg += `<g transform="rotate(-90 ${S / 2} ${S / 2})">`;
-  slices.forEach((sl, i) => {
-    const len = C * sl.v / total, vis = Math.max(len - GAP, 0.6);
-    svg += `<circle data-i="${i}" cx="${S / 2}" cy="${S / 2}" r="${R}" fill="none" stroke="${sl.c}" stroke-width="${W}"
-      stroke-dasharray="${vis} ${C - vis}" stroke-dashoffset="${-off}" style="cursor:default"/>`;
-    off += len;
-  });
-  svg += `</g><text class="big" x="${S / 2}" y="${S / 2 + 4}" text-anchor="middle">${Math.round(100 * running / total)}%</text>
-    <text class="small" x="${S / 2}" y="${S / 2 + 22}" text-anchor="middle">running</text></svg>`;
-  host.innerHTML = svg;
-  const el = host.querySelector("svg");
+  host.innerHTML = `<div class="big">${Math.round(100 * running / total)}%</div><div class="small">running</div>
+    <div class="col" role="img" aria-label="Time per status">${segs.map((sg, i) =>
+      `<div class="seg" data-i="${i}" style="flex:${sg.v} 1 0;background:${sg.c}"></div>`).join("")}</div>`;
+  const el = host.querySelector(".col");
   el.onmousemove = (e) => {
     const i = e.target.getAttribute && e.target.getAttribute("data-i");
     if (i === null || i === undefined) return hideTip();
-    const sl = slices[+i];
-    showTip(e, `<b>${esc(sl.label)}</b><br>${fmtH(sl.v)} · ${Math.round(100 * sl.v / total)}%`);
+    const sg = segs[+i];
+    showTip(e, `<b>${esc(sg.label)}</b><br>${fmtH(sg.v)} · ${Math.round(100 * sg.v / total)}%`);
   };
   el.onmouseleave = hideTip;
 }
@@ -1572,7 +1568,7 @@ function renderDetail(progs) {
       <span class="track"><span class="fill" style="display:block;width:${(100 * v / max).toFixed(1)}%;background:${STATES[k].c}"></span></span>
       <span class="val"><b>${fmtH(v)}</b> · ${total ? Math.round(100 * v / total) : 0}%</span></div>`).join("")
     || `<p class="hint">No data in this period</p>`;
-  renderDonut(st, total, u.RUNNING || 0);
+  renderStack(st, total, u.RUNNING || 0);
   // parts per program in the period
   const rows = (progs || []).filter((r) => r.machine_id === id).sort((x, y) => y.parts - x.parts || y.cycles - x.cycles);
   const pmax = Math.max(1, ...rows.map((r) => r.parts));

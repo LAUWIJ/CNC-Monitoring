@@ -16,7 +16,7 @@ A small, self-hosted machine monitoring system for CNC machines:
   robot, Stationary, Alarm, Offline) and **part cycles** (program name, start, end, cycle time, running /
   paused / waiting time, completed/aborted, sub-programs + time spent in each).
 - Web dashboard (no internet/CDN needed): live machine cards, timeline (today / 8 h / 24 h / 7 days / a day),
-  per-machine detail view (donut + bars of time per status, parts per program), cycle-time statistics and
+  per-machine detail view (stacked column + bars of time per status, parts per program), cycle-time statistics and
   trend per program, cycle log, program search over the whole history, CSV export, JSON API.
 - Pure Python (3.11+) + SQLite + standard library HTTP server. Runs on Windows or a Raspberry Pi 4.
 
@@ -630,8 +630,8 @@ on the Pi - CRLF would break bash) and CRLF for `*.bat`. New sites: `GETTING_STA
 - When editing files on someone's PC through tools, make the edit, *then* copy, *then* verify the copy -
   never in parallel (a copy that ran before the edit finished caused confusing "reverted" files).
 - Dashboard design: state colours carry meaning and always come with a text label; the small bar on each
-  card is a proportion of the period, not a timeline; avoid pies for close values (the donut in the detail
-  view is deliberately paired with exact bars).
+  card is a proportion of the period, not a timeline; avoid pies for close values (the detail view uses a single
+  fixed-height stacked column, paired with exact bars).
 
 ## 9. Open ideas (not built)
 
