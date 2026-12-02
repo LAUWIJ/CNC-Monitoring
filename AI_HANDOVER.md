@@ -510,6 +510,28 @@ add a test with the observed pattern first.
 - History cleanup: `run.py --fix-reset-aborts <id>` (fix_reset_aborts_pi.bat) reclassifies past COMPLETED/RESET
   cycles -> ABORTED (parts 0) for one machine. Used once on the CLX for the two cold-start cycles.
 
+## 5k. Haas support (2026-12-01, prepared - no Haas in the shop, not verified on a real machine)
+- Two routes. NGC: built-in MTConnect agent on port 8082 -> existing `mtconnect` driver (8082 is in its probe
+  ports). Gives alarm texts (Conditions). This is the first choice.
+- New driver `drivers/haas_mdc.py`, `control = "haas"`: Machine Data Collection Q-commands over TCP, port =
+  Setting 143 (Haas uses 5051 in its docs; 8082 and 9090-9999 are taken by the control). Per poll: ?Q500
+  (PROGRAM, O01234, IDLE, PARTS, 380 - only STATUS, BUSY while a program runs: the program is then kept from the
+  last answer), ?Q402 (M30 #1, 380 - also while running; falls back to PARTS of Q500 if unknown), ?Q104 (MODE,
+  MEM), ?Q201 (USING TOOL, 4). One question, one answer; stale bytes are drained before each question so it
+  never gets one answer behind. Commands end with "\n" (NGC, Haas manual); the classic control gets CR LF.
+- Answers: ">" ... CR LF (NGC); classic control STX ... ETB CR LF ">". Unknown command -> "?, ?Qnnn". The
+  classic control wants commands without "?": connect() tries "?Q100", then "Q100" (or set `q_prefix`).
+- Status words IDLE, BUSY, FEED HOLD, ALARM ON (Haas manual + another open-source Haas connector, 2026-12-01).
+  map_status: ALARM* -> ALARM, BUSY/RUN/CYCLE -> RUNNING, *HOLD*/*STOP* -> PAUSED, rest IDLE with the raw word in
+  extra["status"]. Still check with --probe on a real machine (it logs 30 s of raw Q500 answers).
+- Not used: a push "data stream" on port 9998 (send M_T_C_O_N_N_E_C_T_O_N, lines key|value|... ending in
+  \n\x03\x02 with ActiveTool, ProgramName, SpindleActualRPM, alarm0 = alarm number) seen in that other connector;
+  undocumented by Haas and unverified there too. It would give the program name while running and the alarm
+  number. Try it only after a --probe on a real Haas. Spindle load = macro #1098 (Q600 1098) if ever wanted.
+- completion_counter = True: the M30 counter (PARTS) decides completed vs aborted. No alarm texts (read_alarms
+  None). Never sends E-commands (they write macro variables).
+- Tests: tests/test_haas.py with a fake control (NGC and classic framing).
+
 ## 5j. External tool managers: Soflex on older Hermles (2026-11-30, report from another shop)
 - An outside user (two older Hermles, extra tool magazine run by Soflex) got a critical communication error
   between machine and Soflex when the monitor read tool data; the whole magazine was lost and had to be

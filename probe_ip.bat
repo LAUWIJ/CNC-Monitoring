@@ -1,6 +1,6 @@
 @echo off
 rem Usage: probe_ip.bat <ip> [control] [port]  - tests an IP not in config.toml, on this PC. Read-only.
-rem   control: mtconnect (default) | siemens | fanuc | heidenhain   OPC UA tries 4840 and 4848.
+rem   control: mtconnect (default) | siemens | fanuc | heidenhain | dmgmdc | haas   OPC UA tries 4840 and 4848.
 cd /d "%~dp0"
 set PY=python
 if exist ".venv\Scripts\python.exe" set PY=".venv\Scripts\python.exe"

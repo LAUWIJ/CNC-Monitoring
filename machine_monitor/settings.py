@@ -24,6 +24,7 @@ CONTROLS = [
     ("heidenhain", "HEIDENHAIN TNC (LSV2)", 19000),
     ("mtconnect", "MTConnect (agent or adapter)", 5000),
     ("dmgmdc", "DMG MORI MDC (OPC UA)", 4840),
+    ("haas", "Haas (Machine Data Collection, Setting 143)", 5051),
 ]
 TRANSFER_CONTROLS = ("fanuc", "siemens", "heidenhain")
 REAL = [c[0] for c in CONTROLS]
@@ -32,7 +33,10 @@ REAL = [c[0] for c in CONTROLS]
 FIELDS = [
     {"key": "name", "label": "Name", "type": "text", "required": True},
     {"key": "host", "label": "IP address / host", "type": "text", "required": True, "controls": REAL,
-     "help_for": {"mtconnect": "An IP address, or a full URL such as http://192.168.1.14:5000"}},
+     "help_for": {"mtconnect": "An IP address, or a full URL such as http://192.168.1.14:5000. "
+                               "Haas NGC: its built-in agent is on port 8082.",
+                  "haas": "Port = Setting 143 on the control (e.g. 5051). Classic control: the serial to "
+                          "Ethernet converter's IP and port."}},
     {"key": "port", "label": "Port", "type": "int", "controls": REAL, "help": "Empty = the control's usual port"},
     {"key": "enabled", "label": "Monitor this machine", "type": "bool", "default": True},
     {"key": "channel", "label": "NC channel", "type": "int", "controls": ["dmgmdc"], "default": 1,
@@ -58,7 +62,7 @@ FIELDS = [
      "help": "Empty = found automatically by \"Copy from control\". E.g. D17032"},
     {"key": "plc_messages", "label": "Read PLC messages", "type": "bool", "controls": ["heidenhain"], "default": True},
     {"key": "read_tool", "label": "Read the tool in the spindle", "type": "bool",
-     "controls": ["fanuc", "heidenhain", "siemens"], "default": True,
+     "controls": ["fanuc", "heidenhain", "siemens", "haas"], "default": True,
      "help_for": {"heidenhain": "Off for a machine with an external tool manager (e.g. Soflex on a Hermle): reading "
                                 "the tool table can disturb it. Off = no tool, names or tool life."}},
     {"key": "device", "label": "Device name", "type": "text", "controls": ["mtconnect"],

@@ -1,7 +1,7 @@
 @echo off
 rem Usage: probe_ip_pi.bat <ip> [control] [port]
 rem   Tests an IP that is NOT in config.toml, from the Pi. Read-only.
-rem   control: mtconnect (default) | siemens | fanuc | heidenhain
+rem   control: mtconnect (default) | siemens | fanuc | heidenhain | dmgmdc | haas
 rem   OPC UA (siemens) without a port tries 4840 and 4848.
 rem   Result also in data\monitor_pi.log
 cd /d "%~dp0"

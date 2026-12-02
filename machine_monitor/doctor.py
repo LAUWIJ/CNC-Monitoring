@@ -15,7 +15,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
-DEFAULT_PORTS = {"fanuc": 8193, "siemens": 4840, "heidenhain": 19000, "mtconnect": 5000, "dmgmdc": 4840}
+DEFAULT_PORTS = {"fanuc": 8193, "siemens": 4840, "heidenhain": 19000, "mtconnect": 5000, "dmgmdc": 4840, "haas": 5051}
 NEEDS = {"siemens": ("asyncua", "asyncua"), "dmgmdc": ("asyncua", "asyncua"), "heidenhain": ("pyLSV2", "pyLSV2")}   # control -> (import, pip name)
 CONTROLS = set(DEFAULT_PORTS) | {"simulator"}
 

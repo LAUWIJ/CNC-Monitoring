@@ -15,6 +15,9 @@ def make_driver(cfg: dict) -> Driver:
     if control in ("dmgmdc", "mdc", "dmg"):
         from .dmg_mdc import DmgMdcDriver
         return DmgMdcDriver(cfg)
+    if control in ("haas", "haasmdc"):
+        from .haas_mdc import HaasMdcDriver
+        return HaasMdcDriver(cfg)
     if control in ("mtconnect", "mtc"):
         from .mtconnect import MTConnectDriver
         return MTConnectDriver(cfg)

@@ -322,7 +322,7 @@ def main():
     ap.add_argument("--json", action="store_true", help="with --doctor: print the result as JSON")
     ap.add_argument("--no-connect", action="store_true", help="with --doctor: don't try to reach the machines")
     ap.add_argument("--add-machine", metavar="ID", help="add a machine to config.toml (with --control and --host)")
-    ap.add_argument("--control", choices=["fanuc", "siemens", "heidenhain", "mtconnect", "dmgmdc"], help="with --add-machine (and --probe)")
+    ap.add_argument("--control", choices=["fanuc", "siemens", "heidenhain", "mtconnect", "dmgmdc", "haas"], help="with --add-machine (and --probe)")
     ap.add_argument("--host", help="with --add-machine: IP address (MTConnect: also a full URL)")
     ap.add_argument("--port", type=int, help="with --add-machine: only if not the control's usual port")
     ap.add_argument("--name", help="with --add-machine: name shown on the dashboard (default: the ID)")

@@ -3,7 +3,7 @@
 > Working with an AI assistant? Give it **AI_HANDOVER.md** first - architecture, decisions, setup checklist per control and lessons learned.
 > New site / colleague? Start with **GETTING_STARTED.md**.
 
-Monitors Siemens (OPC UA), Heidenhain (LSV2 / DNC option) and Fanuc (FOCAS2) machines and shows:
+Monitors Siemens (OPC UA), Heidenhain (LSV2 / DNC option) and Fanuc (FOCAS2) machines - plus DMG MORI MDC, Haas and MTConnect - and shows:
 
 - **Running / stationary timeline** per machine: Running, Setup/MDI, Paused (feed hold, M0/M1), Stationary, Alarm, Offline
 - **Part cycles**: program name, start, end, cycle time, cutting time vs. paused time, completed or aborted
@@ -75,13 +75,18 @@ on the PC once the Pi runs. Dashboard: `http://<pi-address>:8080`.
 | Heidenhain TNC 530/620/640/TNC7 | LSV2 port 19000, DNC option (#18) | program stack *main* | status **FINISHED** / **CANCELLED** |
 | Fanuc 0i/16i/18i/30i/31i | FOCAS2 Ethernet (port 8193), FANUC FOCAS2 library (part no. A02B-0207-K737) | `cnc_pdf_rdmain` or `cnc_rdprgnum.mdata` | part counter macro #3901 |
 
-**Testing an IP not yet in config**: `python run.py --probe <ip> --control <siemens|mtconnect|fanuc|heidenhain> [--port N]` (or `probe_ip_pi.bat <ip> <control> [port]`). For Siemens OPC UA, leaving the port off tries 4840 then 4848.
+**Testing an IP not yet in config**: `python run.py --probe <ip> --control <siemens|mtconnect|fanuc|heidenhain|dmgmdc|haas> [--port N]` (or `probe_ip_pi.bat <ip> <control> [port]`). For Siemens OPC UA, leaving the port off tries 4840 then 4848.
 
 **Listing a whole OPC UA server** (when the node layout is unknown, e.g. a DMG MORI MDC / IoTconnector that doesn't use the native SINUMERIK paths): `python run.py --browse <ip>` (or `browse_opcua_pi.bat <ip>`) prints every NodeId, name and value. DMG MDC exposes its own address space (`Channelinformation/ExecutionState`, `OverallTimerAndCounter/PartCounter`, `MessagesAndAlarms/...`) rather than `/Channel/State/...`.
 
 **Siemens**: `python run.py --probe <id>` (or `probe.bat <id>`) tests login, security and every value and writes the result to `data\monitor.log`. Verified on DN Solutions DNM6700/NHP5000: `chanStatus` 1 = active, `workPNameLong` is only the workpiece folder, umati not offered. Otherwise check the node paths with UaExpert (free from Unified Automation). They can differ slightly by software version. Override them in `[machine.nodes]`.
 **Fanuc**: the part counter must count on M30 (parameter 6700/6710). If counting is switched off, the system falls back to reset detection.
 **DMG MORI MDC** (`control = "dmgmdc"`): DMG MORI machines with an IoTconnector / CELOS expose a *Machine Data Connector* OPC UA server (port 4840) with their own, control-independent address space - not the native SINUMERIK/FANUC paths. Read-only, one OPC UA read per second: ExecutionState, ControllerMode, CurrentNcProgram, NumberOfActiveTool (+ ToolName), PartCounter, EmergencyStop and the active-alarm list. Anonymous login, usually unencrypted. Use it when `--browse <ip>` shows nodes under `.../ChannelInformation` and `.../OverallTimerAndCounter` instead of `/Channel/State/...`. Multi-channel: set `channel = 2`. Verified on a CLX 450TC (MDC 2.22.4).
+
+**Haas** - two ways, both read-only. *Not yet verified on a real Haas* - run `--probe` first and please report what it shows.
+- **NGC (2017+), first choice: its built-in MTConnect agent** - `control = "mtconnect"`, `port = 8082` (on the control: Settings > Network > MTConnect ON). Gives status, program, parts, tool *and alarm texts*.
+- **Machine Data Collection, Q-commands** (`control = "haas"`, port = Setting 143, e.g. `5051`): `?Q500` (program and status: IDLE, BUSY, FEED HOLD, ALARM ON), `?Q402` (M30 part counter #1), `?Q104` (mode), `?Q201` (tool), one question at a time, about once per second. For a NGC without MTConnect, and for the **classic control** (before NGC: Setting 143 ON, RS-232 + a serial to Ethernet converter such as a Moxa NPort in raw TCP server mode; the driver finds out that the classic control wants the commands without `?`). No alarm texts this way (the status says ALARM), and feed hold and M0 can't be told apart. Don't use 8082 or 9090-9999 for Setting 143 - the control uses those. Some controls take only one MDC connection at a time: stop other software that uses Setting 143.
+- Test: `python run.py --probe <ip> --control haas [--port 5051]` (or `probe_ip_pi.bat <ip> haas`) prints every Q-answer, 30 s of live status words, and whether the MTConnect agent on 8082 answers.
 
 **MTConnect** (`control = "mtconnect"`): any machine with an MTConnect agent (DMG MORI CELOS/MDC, Okuma, Mazak, or an adapter + agent). Read-only HTTP to `/current` once per second: Execution, ControllerMode, Program (MAIN/ACTIVE), PartCount, ToolNumber, Block, EmergencyStop and Conditions (shown as alarms). `--probe <id>` finds the agent's port and lists every data item it offers. Experimental - not yet verified on a real machine.
 
