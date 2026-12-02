@@ -107,9 +107,30 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
   border-top: 4px solid var(--c, var(--idle)); min-width: 0; }   /* a long program name must not widen the card */
 .card .top > div { min-width: 0; }
+/* cards in a row are equally tall; the numbers and the bar sit at the bottom, so they line up across the row
+   when one card has an extra tool-life line */
+.cards:not(.single) .card { display: flex; flex-direction: column; }
+.cards:not(.single) .card .kpis { margin-top: auto; padding-top: 12px; }
+.shoptile { border: 1px dashed var(--border); border-radius: 12px; min-width: 0; font-size: 13px; position: relative; min-height: 120px; }
+.shoptile .in { position: absolute; inset: 12px 12px; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+.shoptile .more { font-size: 12px; color: var(--muted); padding: 2px 6px; }
+.shoptile h4 { margin: 2px 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.shoptile h4 + * { margin-top: 0; } .shoptile .tr + h4 , .shoptile .ok + h4 { margin-top: 10px; }
+.shoptile .tr { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+  padding: 3px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.shoptile .tr > div { min-width: 0; display: flex; flex-direction: column; }
+.shoptile .tr > div > * { overflow: hidden; text-overflow: ellipsis; }
+.shoptile .tr > div span { font-size: 12px; }
+.shoptile .tr:hover { background: var(--surface2, rgba(127,127,127,.08)); }
+.shoptile .tr i { width: 8px; height: 8px; border-radius: 50%; }
+.shoptile .tr span { color: var(--text2); overflow: hidden; text-overflow: ellipsis; }
+.shoptile .tr .when { color: var(--text); font-variant-numeric: tabular-nums; }
+.shoptile .tr.out .when { color: var(--alarm); font-weight: 600; }
+.shoptile .ok { color: var(--running); padding: 3px 6px; }
 .card .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .card .name { font-weight: 650; font-size: 15px; }
-.card .ctrl { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+.card .ctrl { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
   padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
 .chip .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
@@ -740,6 +761,71 @@ function renderCards() {
   $("#cards").classList.toggle("single", single);
   $("#topRow").classList.toggle("single", single && !$("#xfer").hidden);
   xferMachine(single ? ms[0] : null);
+  balanceCards();
+}
+
+// Spread the cards evenly over the fewest rows: 13 machines at 1920 px = 7 + 6, not 6 + 6 + 1.
+// A card is at least CARD_MIN px wide; one machine (detail view) and phones keep the CSS layout.
+const CARD_MIN = 250, CARD_GAP = 14;
+function balanceCards() {
+  const el = $("#cards");
+  el.querySelector(".shoptile")?.remove();
+  const n = el.querySelectorAll(".card").length;
+  if (el.classList.contains("single") || n < 2) { el.style.gridTemplateColumns = ""; return; }
+  const maxCols = Math.max(1, Math.floor((el.clientWidth + CARD_GAP) / (CARD_MIN + CARD_GAP)));
+  if (maxCols < 2) { el.style.gridTemplateColumns = ""; return; }
+  const rows = Math.ceil(n / maxCols), cols = Math.ceil(n / rows), gap = rows * cols - n;
+  el.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  if (gap > 0 && overview) { el.insertAdjacentHTML("beforeend", shopTile(overview.machines, gap)); fitShopTile(el.querySelector(".shoptile .in")); }
+}
+// the tile takes the height of the cards in its row: drop rows from the end that don't fit, say how many
+function fitShopTile(box) {
+  if (!box) return;
+  let hidden = 0;
+  const over = () => box.scrollHeight > box.clientHeight + 1;
+  while (over()) {
+    const rows = box.querySelectorAll(".tr");
+    if (!rows.length) break;
+    const last = rows[rows.length - 1], h4 = last.previousElementSibling;
+    last.remove(); hidden++;
+    if (h4 && h4.tagName === "H4" && !(h4.nextElementSibling && h4.nextElementSibling.classList.contains("tr"))) h4.remove();
+    box.querySelector(".more")?.remove();
+    box.insertAdjacentHTML("beforeend", `<div class="more">+ ${hidden} more</div>`);
+  }
+}
+
+// The empty cells after the last card: what needs someone now (longest first), then what comes up
+// (tool life running out, soonest first). Only shown when the last row has room; it spans that room.
+const ATTENTION = ["ALARM", "WAITING", "WAIT_ROBOT", "PAUSED"];
+function shopTile(ms, span) {
+  const now = nowS(), rows = [];
+  for (const m of ms) {
+    const L = m.live || {}, st = m.stale ? "OFFLINE" : (L.state || "OFFLINE");
+    if (ATTENTION.includes(st)) rows.push({ sort: -(now - (L.state_since || now)), html:
+      `<div class="tr" data-mid="${esc(m.id)}"><i style="background:${STATES[st].c}"></i>
+        <div><b>${esc(m.name)}</b><span>${STATES[st].label}${L.extra?.waiting_for && st === "WAITING" ? `: ${esc(L.extra.waiting_for)}` : ""}</span></div>
+        <span class="when" title="How long already">${fmtDur(now - (L.state_since || now))}</span></div>` });
+  }
+  const soon = [];
+  for (const m of ms) {
+    if (m.tool_left == null || m.stale || (m.live || {}).state === "OFFLINE") continue;
+    const parts = m.tool_left_unit === "parts", n = m.tool_left;
+    const o = parts ? toolOut(m, n) : { producing: false, ts: null, left: n * 60 };
+    const tl = m.tool_left_tool ? toolLabel(String(m.tool_left_tool), m.tool_left_name, m.control).replace(/<[^>]+>/g, "") : "";
+    const what = n <= 0 ? "tool life used up" : `${n} ${parts ? (n === 1 ? "part" : "parts") : "min"} left`;
+    soon.push({ sort: n <= 0 ? -1 : o.left, html:
+      `<div class="tr${n <= 0 ? " out" : ""}" data-mid="${esc(m.id)}"><i style="background:var(--paused)"></i>
+        <div><b>${esc(m.name)}</b><span>${esc(tl || "tool")} · ${what}</span></div>
+        <span class="when" title="${o.ts ? "Clock time, if it keeps producing at its usual pace" : "Production time left (not producing now)"}">${n <= 0 ? "now" : o.ts ? fmtSince(o.ts) : "≈ " + fmtH(o.left)}</span></div>` });
+  }
+  rows.sort((a, b) => a.sort - b.sort); soon.sort((a, b) => a.sort - b.sort);
+  const max = Math.max(4, 3 * span);
+  const now_ = rows.length ? rows.slice(0, max).map((r) => r.html).join("")
+    : `<div class="ok">✓ No machine is waiting or in alarm</div>`;
+  const next = soon.slice(0, max).map((r) => r.html).join("");
+  return `<div class="shoptile" style="grid-column: span ${span}"><div class="in">
+    <h4>Needs attention</h4>${now_}
+    ${next ? `<h4>Tool life coming up</h4>${next}` : ""}</div></div>`;
 }
 
 // Larger card in the single-machine view: progress of the current part against the usual cycle time of
@@ -788,10 +874,19 @@ function toolEta(m, n, parts) {
   const tip = `Estimate: ${inCycle ? "the rest of the current part + " : ""}${inCycle ? n - 1 : n} more part(s) x ${fmtDur(pitch)} `
     + (m.pitch_s ? "(usual time from one part start to the next, including robot loading / time between parts)"
                  : "(usual cycle time - not enough parts in a row yet to include the time between parts)");
-  const producing = inCycle || ["RUNNING", "WAIT_ROBOT"].includes(L.state);
-  if (!producing) return ` <span class="eta" title="${tip}">· ≈ ${fmtDur(n * pitch)} of production</span>`;
-  const t = now + (restNow ?? pitch) + Math.max(0, n - 1) * pitch;
-  return ` <span class="eta" title="${tip}">· Out ≈ <b>${fmtSince(t)}</b></span>`;
+  const o = toolOut(m, n);
+  if (!o.producing) return ` <span class="eta" title="${tip}">· ≈ ${fmtDur(o.left)} of production</span>`;
+  return ` <span class="eta" title="${tip}">· Out ≈ <b>${fmtSince(o.ts)}</b></span>`;
+}
+// when the tool life runs out: {producing, ts (clock time, while producing), left (production seconds)}
+function toolOut(m, n) {
+  const L = m.live || {}, now = Date.now() / 1000, typ = m.typical_s, pitch = m.pitch_s || typ;
+  if (!pitch || n <= 0) return { producing: false, ts: null, left: 0 };
+  const inCycle = L.cycle_start && !m.stale;
+  const restNow = inCycle && typ ? Math.max(0, typ - (now - L.cycle_start - (L.cycle_wait_s || 0))) : null;
+  const left = (restNow ?? pitch) + Math.max(0, n - 1) * pitch;
+  const producing = !!inCycle || ["RUNNING", "WAIT_ROBOT"].includes(L.state);
+  return { producing, ts: producing ? now + left : null, left: producing ? left : n * pitch };
 }
 
 function cardMore(m, L, st, inCycle, now) {
@@ -1829,7 +1924,7 @@ $("#machineFilter").onchange = () => {
   const url = new URL(location.href);
   if ($("#machineFilter").value) url.searchParams.set("machine", $("#machineFilter").value); else url.searchParams.delete("machine");
   history.replaceState(null, "", url); selProgram = null; trendAll = false; refreshAll(); if ($("#search").value.trim()) runSearch(); };
-addEventListener("resize", () => { renderTimeline(); loadTrend(); });
+addEventListener("resize", () => { balanceCards(); renderTimeline(); loadTrend(); });
 const q0 = new URLSearchParams(location.search).get("q");
 const m0 = new URLSearchParams(location.search).get("machine");
 refreshAll().then(() => {
