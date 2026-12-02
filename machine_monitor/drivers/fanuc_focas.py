@@ -40,6 +40,16 @@ class ODBST(C.Structure):
                 ("alarm", C.c_short), ("edit", C.c_short)]
 
 
+def status_flags(alarm: int, emergency: int) -> tuple:
+    """cnc_statinfo's alarm and emergency fields are codes, not flags:
+    emergency 0 = none, 1 = EMergency stop, 2 = ReSET (just a reset - e.g. end of program, or the robot
+    resetting the control between parts), 3 = WAIT (FS35i).
+    alarm 0 = none, 1 = ALarM, 2 = battery low, 3 = fan, 4 = PS / 5 = FSSB / 6 = insulation / 7 = encoder
+    warning, 8 = PMC alarm. Only 1 and 8 stop the machine; the warnings are not alarms.
+    Returns (alarm active, emergency stop active)."""
+    return alarm in (1, 8), emergency == 1
+
+
 class ODBPRO_S(C.Structure):          # standard 4-digit O-numbers
     _fields_ = [("dummy", C.c_short * 2), ("data", C.c_short), ("mdata", C.c_short)]
 
@@ -274,8 +284,10 @@ class FanucFocasDriver(Driver):
                       3: ExecState.RUNNING, 4: ExecState.RUNNING}.get(st.run, ExecState.IDLE)
         # aut: 0 MDI, 1 MEM, 3 EDIT, 4 HND, 5 JOG, 6 TJOG, 7 THND, 8 INC, 9 REF, 10 RMT
         mode = Mode.AUTO if st.aut in (1, 10) else (Mode.MDI if st.aut == 0 else Mode.MANUAL)
-        alarm = bool(st.alarm) or bool(st.emergency)
-        self._st_alarm, self._st_emg = bool(st.alarm), bool(st.emergency)   # used by read_alarms
+        alarm_on, emg = status_flags(st.alarm, st.emergency)
+        alarm = alarm_on or emg
+        self._st_alarm, self._st_emg = alarm_on, emg                        # used by read_alarms
+        self._st_raw = (int(st.alarm), int(st.emergency))
 
         # program numbers: running + main
         pro = ODBPRO_L() if self.long_onum else ODBPRO_S()
@@ -477,7 +489,8 @@ class FanucFocasDriver(Driver):
         if getattr(self, "_st_emg", False) and not any("EMERG" in (a["text"] or "").upper() for a in out):
             out.insert(0, {"code": "EMG", "text": "Emergency stop"})
             got = True
-        self.last_alarm_raw = f"statinfo alarm={int(flag)} emergency={int(getattr(self, '_st_emg', False))} | " + \
+        ra, re_ = getattr(self, "_st_raw", (0, 0))
+        self.last_alarm_raw = f"statinfo alarm={ra} emergency={re_} (2 = reset, not an emergency stop) | " + \
             ", ".join(raw)
         return out if got else None       # None = nothing could be read this time
 

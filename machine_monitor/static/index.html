@@ -794,9 +794,9 @@ function fitShopTile(box) {
   }
 }
 
-// The empty cells after the last card: what needs someone now (longest first), then what comes up
+// The empty cells after the last card: what needs someone now - alarm, operator, paused (longest first), then what comes up
 // (tool life running out, soonest first). Only shown when the last row has room; it spans that room.
-const ATTENTION = ["ALARM", "WAITING", "WAIT_ROBOT", "PAUSED"];
+const ATTENTION = ["ALARM", "WAITING", "PAUSED"];          // waiting for the robot is normal production
 function shopTile(ms, span) {
   const now = nowS(), rows = [];
   for (const m of ms) {
@@ -821,7 +821,7 @@ function shopTile(ms, span) {
   rows.sort((a, b) => a.sort - b.sort); soon.sort((a, b) => a.sort - b.sort);
   const max = Math.max(4, 3 * span);
   const now_ = rows.length ? rows.slice(0, max).map((r) => r.html).join("")
-    : `<div class="ok">✓ No machine is waiting or in alarm</div>`;
+    : `<div class="ok">✓ No machine needs an operator</div>`;
   const next = soon.slice(0, max).map((r) => r.html).join("");
   return `<div class="shoptile" style="grid-column: span ${span}"><div class="in">
     <h4>Needs attention</h4>${now_}

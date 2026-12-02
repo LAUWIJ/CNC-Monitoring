@@ -197,3 +197,4 @@ def test_mail_shows_current_state(tmp_path):
     n.check(now)
     body = sent[0][1]
     assert "State now: Alarm since " in body and "(2 min)" in body
+
