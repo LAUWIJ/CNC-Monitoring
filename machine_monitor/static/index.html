@@ -147,6 +147,19 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 .shop .sk .v small { font-size: 14px; color: var(--muted); font-weight: 500; }
 .shop .sk .l { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .shop .sk.main .v { color: var(--running); font-size: 30px; }
+/* week running hours vs the best earlier week - a trophy and confetti when the record falls */
+.shop .wk { min-width: 190px; }
+.shop .wk .bar { height: 5px; border-radius: 3px; background: var(--grid); margin-top: 6px; overflow: hidden; }
+.shop .wk .bar i { display: block; height: 100%; background: var(--running); border-radius: 3px; }
+.shop .wk.rec .v { color: #c98a00; }
+.shop .wk.rec .bar i { background: linear-gradient(90deg, #f5c542, #ffe9a6, #f5c542); background-size: 200% 100%;
+  animation: wkshine 2.5s linear infinite; }
+.shop .wk.rec .trophy { display: inline-block; animation: wkbounce 1.6s ease-in-out infinite; }
+@keyframes wkshine { to { background-position: -200% 0; } }
+@keyframes wkbounce { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(-8deg); } }
+.card .wtro { margin-left: 4px; font-size: 14px; cursor: help; }
+#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+@media (prefers-reduced-motion: reduce) { .shop .wk.rec .trophy, .shop .wk.rec .bar i { animation: none; } }
 .kpi .v { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .kpi .l { font-size: 11px; color: var(--muted); }
 .mini { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 12px; gap: 2px; background: var(--surface); }
@@ -712,9 +725,67 @@ function renderShop(ms, mf) {
       <div class="v">${pOn}%</div><div class="l">Running · of powered-on time</div></div>
     <div class="sk" title="Sum of the running time of all machines"><div class="v">${(run / 3600).toFixed(1)} <small>h</small></div><div class="l">Running hours</div></div>
     <div class="sk"><div class="v">${parts}</div><div class="l">Parts${aborted ? ` · ${aborted} aborted` : ""}</div></div>
-    <div class="sk" title="Machines running at this moment"><div class="v">${now} <small>/ ${ms.length}</small></div><div class="l">Running now</div></div>`;
+    <div class="sk" title="Machines running at this moment"><div class="v">${now} <small>/ ${ms.length}</small></div><div class="l">Running now</div></div>
+    ${weekTile(overview.week)}`;
+  celebrateWeek(overview.week);
+}
+// this ISO week (Mon-Sun) against the best earlier week - always the current week, whatever period is shown
+function weekTile(w) {
+  if (!w) return "";
+  const h = (x) => x.toFixed(x >= 100 ? 0 : 1);
+  const b = w.best, enough = w.weeks_before >= 2;
+  if (w.record) return `<div class="sk wk rec" title="All machines together ran more this week than in any earlier week (${w.weeks_before} weeks on record)">
+    <div class="v"><span class="trophy">🏆</span> ${h(w.hours)} <small>h</small></div>
+    <div class="l"><b>Week ${w.week}: new record!</b> Was ${h(b.hours)} h (week ${b.week}${b.year !== w.year ? " " + b.year : ""})</div>
+    <div class="bar"><i style="width:100%"></i></div></div>`;
+  const pct = b && b.hours > 0 ? Math.min(100, 100 * w.hours / b.hours) : 0;
+  return `<div class="sk wk" title="Running hours of all machines together, this week from Monday 00:00${b ? `. Record: week ${b.week}${b.year !== w.year ? " " + b.year : ""} with ${h(b.hours)} h` : ""}">
+    <div class="v">${h(w.hours)} <small>h</small></div>
+    <div class="l">Week ${w.week}${b && enough ? ` · record ${h(b.hours)} h · ${h(Math.max(0, b.hours - w.hours))} h to go` : " running hours"}</div>
+    ${b && enough ? `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>` : ""}</div>`;
+}
+// confetti once per screen per record week (remembered in the browser), and again whenever the record
+// falls while the page is open
+let weekWasRecord = null;
+function celebrateWeek(w) {
+  if (!w) return;
+  const key = `weekRecord-${w.year}-${w.week}`;
+  let seen = false;
+  try { seen = localStorage.getItem(key) === "1"; } catch (e) {}
+  const fresh = w.record && (weekWasRecord === false || !seen);
+  weekWasRecord = w.record;
+  if (!fresh) return;
+  try { localStorage.setItem(key, "1"); } catch (e) {}
+  confetti();
+}
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || $("#confetti")) return;
+  const c = document.createElement("canvas"), ctx = c.getContext("2d");
+  c.id = "confetti"; c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+  const cols = ["#f5c542", "#0ca30c", "#2a78d6", "#d55181", "#fab219", "#6250d6"];
+  const bits = Array.from({ length: 180 }, () => ({
+    x: c.width * Math.random(), y: -20 - c.height * 0.6 * Math.random(), w: 6 + 6 * Math.random(), h: 4 + 4 * Math.random(),
+    vx: -1.5 + 3 * Math.random(), vy: 2 + 3 * Math.random(), r: 6.28 * Math.random(), vr: -0.2 + 0.4 * Math.random(),
+    c: cols[Math.floor(cols.length * Math.random())] }));
+  const t0 = performance.now();
+  (function frame(t) {
+    const age = t - t0;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.globalAlpha = age > 4000 ? Math.max(0, 1 - (age - 4000) / 1500) : 1;
+    for (const b of bits) {
+      b.x += b.vx + Math.sin((age / 400) + b.r); b.y += b.vy; b.r += b.vr;
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c;
+      ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); ctx.restore();
+    }
+    if (age < 5500) requestAnimationFrame(frame); else c.remove();
+  })(t0);
 }
 
+function weekTrophy(m) {
+  const w = overview.week, r = w && w.machines && w.machines[m.id];
+  if (!r || !r.record) return "";
+  return `<span class="wtro" title="Week ${w.week} record for this machine: ${r.hours} h running (was ${r.best.hours} h in week ${r.best.week})">🏆</span>`;
+}
 function renderCards() {
   const now = nowS();
   const [a, b] = window_();
@@ -741,7 +812,7 @@ function renderCards() {
         ? (m.stale && !L.error ? "No data from the monitor" : `Switched off or not reachable since ${fmtSince(L.state_since)}`)
         : `${S.label}${L.extra?.waiting_for && st === "WAITING" ? `: ${esc(L.extra.waiting_for)}` : ""} for ${fmtDur(now - (L.state_since || now))}`;
     return `<div class="card" data-mid="${esc(m.id)}" title="${mf ? "Click again to show all machines" : "Show details for " + esc(m.name)}" style="--c:${S.c}">
-      <div class="top"><div><div class="name">${esc(m.name)}</div><div class="ctrl">${esc(m.control)}</div></div>
+      <div class="top"><div><div class="name">${esc(m.name)}${weekTrophy(m)}</div><div class="ctrl">${esc(m.control)}</div></div>
         <span class="chip" style="--c:${S.c}"><span class="dot"></span>${S.icon} ${S.label}</span></div>
       <div class="prog${String(L.program || "").length > 16 ? " long" : ""}" title="${esc(L.program)}">${esc(L.program || "—")}</div>
       ${sub || !mf ? `<div class="sub"${L.error ? ` title="${esc(L.error)}"` : ""}>${sub}</div>` : ""}

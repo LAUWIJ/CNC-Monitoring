@@ -371,6 +371,7 @@ class FanucFiles(FileSession):
     # for DNC operation from the card) and DATA. Every drive the control reports is offered.
     DRIVE_LABELS = {"CNC_MEM": ("CNC memory", ""), "MEMCARD": ("Memory card", "DNC operation from the card"),
                     "CF_TEXT": ("Memory card", "DNC operation from the card"), "CF": ("Memory card", ""),
+                    "CF_BIN": ("Memory card", "card program file (FANUCPRG.BIN, 30i/31i-A)"),
                     "USB_MEM": ("USB stick", ""), "USB": ("USB stick", ""), "DATA_SV": ("Data server", ""),
                     "DATA": ("Data server", ""), "HDD": ("Hard disk", ""), "SSD": ("SSD", "")}
 
@@ -408,7 +409,7 @@ class FanucFiles(FileSession):
         if self.has_card():
             out = [r for r in out if r["drive"].upper() not in self.CARD_DRIVES]
             out.append({"path": self.CARD, "label": "Memory card", "note": "DNC (CF_TEXT)", "drive": "CARD"})
-        order = ["CNC_MEM", "CARD", "CF_TEXT", "MEMCARD", "CF", "HDD", "SSD", "USB_MEM", "USB", "DATA_SV", "DATA"]
+        order = ["CNC_MEM", "CARD", "CF_TEXT", "CF_BIN", "MEMCARD", "CF", "HDD", "SSD", "USB_MEM", "USB", "DATA_SV", "DATA"]
         out.sort(key=lambda r: order.index(r["drive"].upper()) if r["drive"].upper() in order else 99)
         return out
 

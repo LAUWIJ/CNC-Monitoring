@@ -1,6 +1,7 @@
 """SQLite storage: state timeline, closed cycles and live machine status."""
 from __future__ import annotations
 
+import datetime
 import json
 import math
 import os
@@ -811,6 +812,56 @@ class Store:
                 r["completed"] += d["completed"]
                 r["aborted"] += d["aborted"]
         return res
+
+    @staticmethod
+    def week_start(t: float) -> float:
+        """Local Monday 00:00 of the ISO week that contains t (DST-safe)."""
+        lt = time.localtime(t)
+        return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday - lt.tm_wday, 0, 0, 0, 0, 0, -1))
+
+    WEEK_MIN_HISTORY = 2        # earlier weeks needed before a week can count as a record
+
+    def week_record(self, now: Optional[float] = None) -> dict:
+        """Running hours of the current ISO week (Mon-Sun, local time) against the best earlier week -
+        for the whole shop and per machine. Cached 60 s (the page asks every 3 s)."""
+        now = time.time() if now is None else now
+        hit = getattr(self, "_week_cache", None)
+        if hit and hit[0] == int(now // 60):
+            return hit[1]
+        first = self.first_ts()
+        cur = self.week_start(now)
+        iso = datetime.date.fromtimestamp(now).isocalendar()
+        out: dict = {"year": iso[0], "week": iso[1], "hours": 0.0, "best": None, "record": False,
+                     "weeks_before": 0, "machines": {}}
+        if first is None:
+            return out
+        weeks: dict = {}                                   # (year, week) -> {machine: running s}
+        for m, days in self.daily(self.week_start(first), now).items():
+            for k, d in days.items():
+                y, w, _ = datetime.date.fromisoformat(k).isocalendar()
+                sec = d["states"].get("RUNNING", 0.0)
+                if sec > 0:
+                    wk = weeks.setdefault((y, w), {})
+                    wk[m] = wk.get(m, 0.0) + sec
+        key = (iso[0], iso[1])
+        this = weeks.pop(key, {})
+        before = {k: v for k, v in weeks.items() if k < key}
+        out["hours"] = round(sum(this.values()) / 3600, 1)
+        out["weeks_before"] = len(before)
+        if before:
+            (by, bw), bv = max(before.items(), key=lambda kv: sum(kv[1].values()))
+            out["best"] = {"year": by, "week": bw, "hours": round(sum(bv.values()) / 3600, 1)}
+            out["record"] = len(before) >= self.WEEK_MIN_HISTORY and out["hours"] > out["best"]["hours"]
+        for m, sec in this.items():
+            mine = [(k, v[m]) for k, v in before.items() if v.get(m)]
+            r = {"hours": round(sec / 3600, 1), "best": None, "record": False}
+            if mine:
+                (by, bw), bv = max(mine, key=lambda kv: kv[1])
+                r["best"] = {"year": by, "week": bw, "hours": round(bv / 3600, 1)}
+                r["record"] = len(mine) >= self.WEEK_MIN_HISTORY and r["hours"] > r["best"]["hours"] and r["hours"] >= 1
+            out["machines"][m] = r
+        self._week_cache = (int(now // 60), out)
+        return out
 
     def program_stats(self, t0: float, t1: float, mid: Optional[str] = None) -> list:
         groups: dict = {}

@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import os
 import shutil
 import time
@@ -11,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from .store import Store
+
+log = logging.getLogger("web")
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 
@@ -83,7 +86,12 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                         m.update(cached(("toolstat", m["id"], live.get("program"), live.get("tool_group"), live.get("tool")),
                                         lambda: store.tool_status(m["id"], live.get("program"), live), 1e9))
                         out.append(m)
-                    return self._json({"now": now, "from": t0, "to": t1, "machines": out})
+                    try:
+                        week = store.week_record(now)
+                    except Exception:
+                        log.exception("week record")
+                        week = None
+                    return self._json({"now": now, "from": t0, "to": t1, "machines": out, "week": week})
                 if u.path == "/api/program-tools":
                     if not mid or not q.get("program"):
                         return self._send(400, b'{"error": "machine and program required"}', "application/json")

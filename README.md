@@ -9,6 +9,7 @@ Monitors Siemens (OPC UA), Heidenhain (LSV2 / DNC option) and Fanuc (FOCAS2) mac
 - **Part cycles**: program name, start, end, cycle time, cutting time vs. paused time, completed or aborted
 - **Cycle times per program**: median / fastest / slowest, plus a trend chart per program
 - **Live cards**: current program, running cycle time, sub-program executing right now, running % and parts
+- **Week record**: running hours of all machines this week (ISO week, Monday to Sunday) against the best earlier week; a trophy and a little confetti when the record falls, and a 🏆 on every machine that beats its own best week
 - **Program search** over the entire history (not limited to the date range): partial names, `*` wildcard, first/last made, median cycle (all time and last 10 runs), full cycle list + trend + CSV per program. Bookmarkable: `http://<pc>:8080/?q=PIN`
 - CSV export of the cycle log (opens directly in Excel, `;`-separated)
 

@@ -510,6 +510,18 @@ add a test with the observed pattern first.
 - History cleanup: `run.py --fix-reset-aborts <id>` (fix_reset_aborts_pi.bat) reclassifies past COMPLETED/RESET
   cycles -> ABORTED (parts 0) for one machine. Used once on the CLX for the two cold-start cycles.
 
+## 5m. Week record (2026-12-04)
+- `store.week_record(now)`: running hours (state RUNNING only) of the current ISO week (Mon 00:00-Sun, local
+  time) for all machines together and per machine, against the best earlier week. Uses `daily()` (summary +
+  live), cached 60 s. A record needs at least 2 earlier weeks with data (`WEEK_MIN_HISTORY`); per machine
+  also >= 1 h. In `/api/overview` as `week`.
+- Dashboard: a tile in the shop row (always the current week, whatever period is selected) with a bar
+  towards the record; on a record it turns gold with a trophy, and a 🏆 appears next to the name of every
+  machine that beats its own record. Confetti once per screen per record week (localStorage key
+  `weekRecord-<year>-<week>`) and again when the record falls while the page is open; none with
+  prefers-reduced-motion. Note: adding machines raises the shop total, so records come easier after that.
+- Tests: `tests/test_week_record.py`.
+
 ## 5k. Haas support (2026-12-01, prepared - no Haas in the shop, not verified on a real machine)
 - Two routes. NGC: built-in MTConnect agent on port 8082 -> existing `mtconnect` driver (8082 is in its probe
   ports). Gives alarm texts (Conditions). This is the first choice.
