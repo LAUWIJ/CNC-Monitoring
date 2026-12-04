@@ -82,8 +82,9 @@ No machines or network needed. Run them after every code change.
 
 ## Where to read more
 
-- `README.md` - features, how cycles are detected, per-control notes.
+- `README.md` - overview. `docs/TECHNICAL.md` - how cycles are detected, per-control notes, config, API.
+  `docs/MANUAL.md` - what the dashboard shows (user manual). `tools/README.md` - the helper scripts.
 - `AI_HANDOVER.md` - the full technical handover: design rules that must not break, site findings per
   control, file map, decisions. Read it before changing code.
 - `SECURITY.md` - what is protected and the known limits.
-- `GETTING_STARTED.md` - the same install for people, step by step.
+- `docs/SETUP.md` - the same install for people, step by step (`GETTING_STARTED.md`: the Git workflow).

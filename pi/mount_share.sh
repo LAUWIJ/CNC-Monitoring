@@ -2,7 +2,7 @@
 # Mounts a Windows network share (e.g. the N: drive with the NC programs) READ-ONLY on the Raspberry Pi, so the
 # monitor can list and send programs from it (Settings: "Program folder on the server").
 # A drive letter in the settings maps to /mnt/<letter>: N:\Programma's DVF5000-BMO -> /mnt/n/Programma's DVF5000-BMO
-# Run through mount_share_pi.bat. The password is asked here on the Pi, stored only in a root-only file
+# Run through tools\mount_share_pi.bat. The password is asked here on the Pi, stored only in a root-only file
 # (/etc/cnc-monitor/<letter>.cred), never in config.toml or Git.
 set -e
 echo "Network share for the monitor (read-only)."

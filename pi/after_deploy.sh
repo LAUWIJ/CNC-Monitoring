@@ -38,6 +38,6 @@ sleep 5
 if systemctl --user is-active --quiet machine-monitor.service; then
   echo "OK - monitor is running the new version"
 else
-  echo "!! monitor did NOT start - run rollback_pi.bat to go back"; fi
+  echo "!! monitor did NOT start - run tools\rollback_pi.bat to go back"; fi
 echo "--- last log lines"
 tail -n 15 "$APP/data/monitor.log" 2>/dev/null || journalctl --user -u machine-monitor -n 15 --no-pager

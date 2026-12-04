@@ -1,0 +1,31 @@
+@echo off
+rem ONE-TIME: removes the old copies of the helper scripts from the main folder, now that they are in tools\.
+rem Only deletes a script when its new copy exists in tools\. Deletes itself at the end.
+cd /d "%~dp0"
+if exist "tools\backup_pi.bat" if exist "backup_pi.bat" del "backup_pi.bat"
+if exist "tools\browse_opcua_pi.bat" if exist "browse_opcua_pi.bat" del "browse_opcua_pi.bat"
+if exist "tools\clear_alarms_pi.bat" if exist "clear_alarms_pi.bat" del "clear_alarms_pi.bat"
+if exist "tools\db_stats_pi.bat" if exist "db_stats_pi.bat" del "db_stats_pi.bat"
+if exist "tools\fix_history_pi.bat" if exist "fix_history_pi.bat" del "fix_history_pi.bat"
+if exist "tools\fix_reset_aborts_pi.bat" if exist "fix_reset_aborts_pi.bat" del "fix_reset_aborts_pi.bat"
+if exist "tools\get_plc_files_pi.bat" if exist "get_plc_files_pi.bat" del "get_plc_files_pi.bat"
+if exist "tools\get_plc_map_pi.bat" if exist "get_plc_map_pi.bat" del "get_plc_map_pi.bat"
+if exist "tools\logs_pi.bat" if exist "logs_pi.bat" del "logs_pi.bat"
+if exist "tools\mount_share_pi.bat" if exist "mount_share_pi.bat" del "mount_share_pi.bat"
+if exist "tools\opcua_rights_pi.bat" if exist "opcua_rights_pi.bat" del "opcua_rights_pi.bat"
+if exist "tools\probe.bat" if exist "probe.bat" del "probe.bat"
+if exist "tools\probe_alarms_pi.bat" if exist "probe_alarms_pi.bat" del "probe_alarms_pi.bat"
+if exist "tools\probe_files_pi.bat" if exist "probe_files_pi.bat" del "probe_files_pi.bat"
+if exist "tools\probe_ip.bat" if exist "probe_ip.bat" del "probe_ip.bat"
+if exist "tools\probe_ip_pi.bat" if exist "probe_ip_pi.bat" del "probe_ip_pi.bat"
+if exist "tools\probe_pi.bat" if exist "probe_pi.bat" del "probe_pi.bat"
+if exist "tools\probe_tools_pi.bat" if exist "probe_tools_pi.bat" del "probe_tools_pi.bat"
+if exist "tools\reset_admin_pi.bat" if exist "reset_admin_pi.bat" del "reset_admin_pi.bat"
+if exist "tools\rollback_pi.bat" if exist "rollback_pi.bat" del "rollback_pi.bat"
+if exist "capture_machine.bat" del "capture_machine.bat"
+if exist "fanuc_card_fetch_pi.bat" del "fanuc_card_fetch_pi.bat"
+if exist "fanuc_card_send_pi.bat" del "fanuc_card_send_pi.bat"
+if exist "fanuc_card_test_pi.bat" del "fanuc_card_test_pi.bat"
+echo Done - the helper scripts are now in the tools folder.
+pause
+(goto) 2>nul & del "%~f0"

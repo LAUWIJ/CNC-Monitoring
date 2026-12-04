@@ -48,7 +48,7 @@ FIELDS = [
      "help": "With encryption, trust the monitor's certificate once on the control"},
     {"key": "alarm_source", "label": "Alarm source", "type": "select", "controls": ["siemens"], "default": "",
      "options": [["", "Server object (standard OPC UA)"], ["sinumerik", "Sinumerik object (SINUMERIK alarm events)"]],
-     "help": "Check which one works with probe_alarms_pi.bat"},
+     "help": "Check which one works with tools\\probe_alarms_pi.bat"},
     {"key": "part_count_macro", "label": "Part counter macro", "type": "int", "controls": ["fanuc"], "default": 3901,
      "help": "0 = don't read the part counter"},
     {"key": "memory_card", "label": "Memory card", "type": "select", "controls": ["fanuc"], "default": "",
@@ -80,7 +80,7 @@ FIELDS = [
     {"key": "program_source", "label": "Program folder on the server", "type": "text",
      "controls": list(TRANSFER_CONTROLS),
      "help": "Where this machine's programs wait to be sent, e.g. N:\\Programma's DVF5000-BMO. Shown in Programs "
-             "to send with one click. On a Raspberry Pi the share must be mounted (mount_share_pi.bat)."},
+             "to send with one click. On a Raspberry Pi the share must be mounted (tools\\mount_share_pi.bat)."},
     {"key": "alarms", "label": "Read alarms & messages", "type": "bool", "default": True},
     {"key": "operator_alarms", "label": "Alarms = waiting for operator", "type": "lines",
      "help": "One per line: the alarm's number or part of its text as the dashboard shows it (whole words, any "

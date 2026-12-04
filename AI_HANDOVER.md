@@ -1,7 +1,7 @@
 # AI handover - CNC Machine Monitoring
 
 **For an AI assistant helping someone install, adapt or extend this project. Read this first,
-then README.md (user-level documentation).** Written at handover (Nov 2026), after the system had been
+then docs/TECHNICAL.md and docs/MANUAL.md (user-level documentation).** Written at handover (Nov 2026), after the system had been
 running in a real job shop with 13 machines (Siemens/SINUMERIK, HEIDENHAIN TNC, FANUC).
 
 ---
@@ -70,7 +70,7 @@ add a test with the observed pattern first.
 | `machine_monitor/settings.py` | Settings page backend: editable fields per control (`FIELDS`), validation, save/delete, connection test with unsaved values, wait-rule names <-> regex (`9021` <-> `^O?9021$`) |
 | `machine_monitor/config_edit.py` | line-level edits of `[[machine]]` blocks in config.toml (comments kept); every edit re-parsed and checked that nothing else changed |
 | `machine_monitor/doctor.py` | `--doctor`: read-only install check (Python, packages per configured control, config, FOCAS library *loaded* not connected, data folder, port 8080, admin password, TCP connect per machine); exit code 0 = no FAIL |
-| `AGENTS.md`, `install.bat`, `doctor.bat` | for AI agents / new installs: agent instructions + never-do list; Windows installer (Python via winget, `.venv`, packages, `--doctor`, Startup-folder autostart; `--yes` = no questions, no pause); `start.bat`/`probe.bat` use `.venv` when present |
+| `AGENTS.md`, `install.bat`, `doctor.bat` | for AI agents / new installs: agent instructions + never-do list; Windows installer (Python via winget, `.venv`, packages, `--doctor`, Startup-folder autostart; `--yes` = no questions, no pause); `start.bat`/`tools\probe.bat` use `.venv` when present |
 | `machine_monitor/admin.py` | admin password (PBKDF2 hash in `data/admin.json`), login tokens, `Attempts`: 5 wrong tries per IP in 5 min -> that IP waits (also used for the transfer PIN) |
 | `machine_monitor/transfer.py` | program transfer (see 5b): one `FileSession` per control (`FanucFiles`, `HeidenhainFiles`, `SiemensFiles`, `DemoFiles`), `TransferService` with all safety rules, background jobs, history in table `transfers` |
 | `machine_monitor/model.py` | `Sample`, `ExecState`, `Mode`, `MachineState`, `display_name()` |
@@ -82,9 +82,11 @@ add a test with the observed pattern first.
 | `machine_monitor/drivers/*.py` | `siemens_opcua.py`, `heidenhain_lsv2.py`, `fanuc_focas.py` (ctypes), `simulator.py` |
 | `config.example.toml` | all options with comments; copy to `config.toml` |
 | `config.demo.toml` | 4 simulated machines for `--demo` |
-| `start.bat`, `probe.bat` | Windows run / test one machine |
-| `setup_pi.bat`, `deploy.bat`, `rollback_pi.bat`, `logs_pi.bat`, `probe_pi.bat`, `probe_files_pi.bat`, `opcua_rights_pi.bat`, `backup_pi.bat`, `fix_history_pi.bat`, `db_stats_pi.bat`, `reset_admin_pi.bat` | Raspberry Pi installation and maintenance from the Windows PC |
+| `start.bat`, `tools\probe.bat` | Windows run / test one machine |
+| `setup_pi.bat`, `deploy.bat`, `tools\rollback_pi.bat`, `tools\logs_pi.bat`, `tools\probe_pi.bat`, `tools\probe_files_pi.bat`, `tools\opcua_rights_pi.bat`, `tools\backup_pi.bat`, `tools\fix_history_pi.bat`, `tools\db_stats_pi.bat`, `tools\reset_admin_pi.bat` | Raspberry Pi installation and maintenance from the Windows PC |
 | `pi/` | Pi side: `setup_pi.sh`, `after_deploy.sh`, `rollback.sh`, `backup.py`, systemd user units; `pi_settings.bat` = Pi address |
+| `tools/` | helper scripts (probes, Pi maintenance, repairs), listed in `tools/README.md`. They start with `cd /d "%~dp0.."` so they run from the project folder; only `install`, `start`, `doctor`, `setup_pi` and `deploy` stay in the root |
+| `docs/` | `SETUP.md` (step-by-step installation), `MANUAL.md` (user manual), `TECHNICAL.md` (per-control details, detection rules, config, API - the old README content), `images/` (screenshots from a demo with neutral machine names - never a real shop's names or addresses) |
 
 ## 4. Setup for a new site
 
@@ -230,8 +232,8 @@ add a test with the observed pattern first.
   `cf_overwrite.pcapng`): `0:` for an existing name is answered `1103`; FANUC's tool then sends the same request
   with **`10000:` instead of `0:`** -> `1102`, file replaced in one step - no delete (verified 2026-11-11 on the
   2600LY: O7778.NC 34 B -> 46 B, listed once, read back identical, no alarm). The panel's replace does the
-  same (old version first copied to `data/transfer_backup/`). Delete on the card: not supported. Test commands:
-  `fanuc_card_test_pi.bat` (list), `fanuc_card_fetch_pi.bat m5 0001.NC`, `fanuc_card_send_pi.bat m5 O7778.NC`.
+  same (old version first copied to `data/transfer_backup/`). Delete on the card: not supported. Test commands (on
+  the monitor): `run.py --fanuc-card-test m5` (list), `--fanuc-card-fetch m5 0001.NC`, `--fanuc-card-send m5 O7778.NC`.
   Do NOT use cnc_mcdp_mount/unmount or the
   async data read/punch functions (they change the control's state).
 - **Verified 2026-11-11 on the Puma 2600MB (FANUC, reports `CNC_MEM` + `MEMCARD`)**: drive list, listing,
@@ -248,7 +250,7 @@ add a test with the observed pattern first.
     file as the folder lists it (upper case)**; names are upper-cased for SINUMERIK. Delete: folder Delete(nodeId).
   - Writing needs the OPC UA right **FsWrite**: the user had only `SinuReadAll` (`BadUserAccessDenied`).
     `OpcUaClient` is the OPC UA admin on these 828Ds and may grant itself rights:
-    `opcua_rights_pi.bat m10` shows them, `opcua_rights_pi.bat m10 FsWrite` grants (GetMyAccessRights /
+    `tools\opcua_rights_pi.bat m10` shows them, `tools\opcua_rights_pi.bat m10 FsWrite` grants (GetMyAccessRights /
     GiveUserAccess, found at `/Methods/...` node ids, not in the browse tree).
 - **Still unverified**: other FANUC series; other SINUMERIK versions.
 
@@ -257,7 +259,7 @@ add a test with the observed pattern first.
 - `Sample.tool` (key = tool number as the control knows it), `tool_name` (HEIDENHAIN NAME / SINUMERIK ident;
   shown FIRST - never a bare number on those controls), `tool_group` (FANUC tool life group in use).
   `Cycle.tool_times` = running seconds per tool, `tool_info` = name/group; stored in `cycles.tool_times/tool_info`.
-- **FANUC** (verified on the Puma 2600LY / 0i-D and 5100LY with `probe_tools_pi.bat`, read-only,
+- **FANUC** (verified on the Puma 2600LY / 0i-D and 5100LY with `tools\probe_tools_pi.bat`, read-only,
   `machine_monitor/tool_probe.py`): `#4120` = the tool in the spindle. After a group call **T0199** it holds the
   tool the control PICKED (e.g. 101), so a group call is recognised by `cnc_rdtlusegrp().use` (0 = direct call
   like T0101). Groups: `cnc_rdngrp`, `cnc_rdtlgrp` (one group per call), `cnc_rdtltool` (buffer of exactly the
@@ -396,7 +398,7 @@ add a test with the observed pattern first.
   alarm events (CncAlarmType) from the `Objects/Sinumerik` object. `alarm_source = "sinumerik"` (Settings:
   Alarm source) subscribes there instead. Not automatic on purpose: one user reported an older SINUMERIK OPC
   UA server shutting down when a client monitored that object for events - check first with
-  `probe_alarms_pi.bat <id>` (step 1 read-only: server version + EventNotifier of both objects; step 2 after
+  `tools\probe_alarms_pi.bat <id>` (step 1 read-only: server version + EventNotifier of both objects; step 2 after
   confirmation: subscribe 60 s, ConditionRefresh, print events).
 - **Verified 2026-11-16 on m9** (AccessMyMachine/OPC UA 02.02.00.02.003): Server object -> BadAttributeIdInvalid
   for every event type; Objects/Sinumerik works, no server problems. The server's own type is `CncAlarmType`
@@ -422,7 +424,7 @@ add a test with the observed pattern first.
   (2000-2999), not a CNC alarm: statinfo alarm=0, so it showed "Stationary". `cnc_rdopmsg(-1)` answered 4
   (EW_ATTRIB) there. `FanucFocasDriver._read_opmsgs` now tries -1, then one type at a time (0-4), then
   `cnc_rdopmsg3` (-1, per type); the first way that works is remembered; EW_FUNC/EW_NOOPT everywhere switches
-  it off. Not yet verified which way the 2600MB accepts - check with `probe_pi.bat m6` (raw shows rdopmsg[way]).
+  it off. Not yet verified which way the 2600MB accepts - check with `tools\probe_pi.bat m6` (raw shows rdopmsg[way]).
 - User's choice: no extra state. `MachineWorker.tool_life_wait`: standing still (IDLE) in AUTO, no open cycle,
   and `store.tool_status` says the program's tool life is 0 -> exec WAITING, reason operator,
   extra.waiting_for = "tool change - tool life used up" (card: "Waiting for operator: tool change ...").
@@ -487,7 +489,7 @@ add a test with the observed pattern first.
   `start_send` - PIN, protected, in use, exists/replace with backup). Web: GET /api/transfer/source, POST
   /api/transfer/send-source. UI: "From the server" box under the drop zone, Send → per file to the open folder.
 - `local_path`: Windows as typed; Linux `[transfer] drives` map, else a drive letter -> /mnt/<letter>.
-  `pi/mount_share.sh` (via mount_share_pi.bat): cifs, ro, credentials in /etc/cnc-monitor/<letter>.cred (600),
+  `pi/mount_share.sh` (via tools\mount_share_pi.bat): cifs, ro, credentials in /etc/cnc-monitor/<letter>.cred (600),
   fstab with nofail,_netdev,x-systemd.automount. Not tested against the real share yet.
 
 - iTNC 530 (VC-630, 2026-11-23): sending a program failed "control refused ... (104 T_BD_BAD_BLOCK)" - the control
@@ -507,7 +509,7 @@ add a test with the observed pattern first.
 - Fix: a driver can declare `completion_counter = True` (DMG MDC does - PartCounter is the workpiece counter).
   collector seeds has_completion_signal from it (and from `completion_counter` in config) so resets are ABORTED
   from poll 1. Other drivers keep learning dynamically (a present-but-unused counter must not force aborts).
-- History cleanup: `run.py --fix-reset-aborts <id>` (fix_reset_aborts_pi.bat) reclassifies past COMPLETED/RESET
+- History cleanup: `run.py --fix-reset-aborts <id>` (tools\fix_reset_aborts_pi.bat) reclassifies past COMPLETED/RESET
   cycles -> ABORTED (parts 0) for one machine. Used once on the CLX for the two cold-start cycles.
 
 ## 5m. Week record (2026-12-04)
@@ -551,7 +553,7 @@ add a test with the observed pattern first.
 - Likely cause (not proven): Soflex keeps the TNC tool table in sync from outside; our table reads (single
   fields via read_data_path on the iTNC 530, the whole tool.t on the TNC 640) collide with its writes.
 - Advice: `read_tool = false` for such machines - then the HEIDENHAIN driver never touches the tool table
-  (_itnc false and _tool_address None). Warning in README (Tools) and in the setting's help (help_for heidenhain).
+  (_itnc false and _tool_address None). Warning in docs/TECHNICAL.md (Tools) and in the setting's help (help_for heidenhain).
 - To test in steps: 1) read_tool off - stable means the table reads were the cause; still failing means the
   second DNC connection itself. 2) Possible addition (not built): tool number from the PLC only, never the table.
 - Their TNC 430s: no program status over LSV2; would need Hermle's own run markers (do not guess addresses).
@@ -581,7 +583,7 @@ add a test with the observed pattern first.
   -Message and -Time. code = number after '_' (51_700051 -> 700051). Returns "ts" = the alarm's own Time.
 - collector.track_alarms opens a new alarm at its own "ts" when given (sane range); store.alarm_open continues
   an existing row with the same machine/code/text/start (+-1 s) instead of inserting a duplicate after a restart.
-- `--clear-alarms <id>` / clear_alarms_pi.bat (stops the service, clears, starts) wipes one machine's history.
+- `--clear-alarms <id>` / tools\clear_alarms_pi.bat (stops the service, clears, starts) wipes one machine's history.
 
 ## 5f. DMG MORI MDC OPC UA driver (2026-11-25, CLX 450TC m13)
 - DMG machines with an IoTconnector/CELOS expose a Machine Data Connector OPC UA server, NOT native SINUMERIK.
@@ -599,7 +601,7 @@ add a test with the observed pattern first.
 
 ## 5e. Settings page (Nov 2026)
 
-- ⚙ Settings in the header: admin password (first visit sets it; `reset_admin_pi.bat` /
+- ⚙ Settings in the header: admin password (first visit sets it; `tools\reset_admin_pi.bat` /
   `run.py --set-admin-password` resets it and invalidates logins), then a machine list with add / edit / remove,
   wait rules, program transfer mode and a *Test connection* (connect + one read with the form's values, 25 s
   limit, one test at a time). API: `GET /api/admin`, `POST /api/admin/{setup,login,logout}`, `GET /api/settings`,
@@ -638,8 +640,8 @@ add a test with the observed pattern first.
   no compiling), venv with `--system-site-packages`, systemd **user** service (+ linger, starts on boot,
   restarts on crash), nightly DB backup 02:15 (14 days).
 - Workflow afterwards: the Windows folder is the master copy. Edit there, then `deploy.bat` (packs code +
-  `config.toml`, never `data/`, keeps the previous version, restarts, shows the log). `rollback_pi.bat`,
-  `logs_pi.bat` (copies the log to `data\monitor_pi.log`), `probe_pi.bat <id>`, `backup_pi.bat`.
+  `config.toml`, never `data/`, keeps the previous version, restarts, shows the log). `tools\rollback_pi.bat`,
+  `tools\logs_pi.bat` (copies the log to `data\monitor_pi.log`), `tools\probe_pi.bat <id>`, `tools\backup_pi.bat`.
 - A pip warning "pyopenssl requires cryptography<45" appeared during setup; OPC UA worked regardless.
 - Dashboard on a shop-floor screen (e.g. a Chromebox): just open `http://<pi-ip>:8080` full screen.
   `?machine=<id>` opens a machine's detail view, `?q=<text>` a program search.

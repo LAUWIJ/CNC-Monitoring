@@ -1014,7 +1014,7 @@ class SiemensOpcUaDriver(Driver):
                         logging.getLogger("siemens").info(
                             "[%s] no alarm events from the OPC UA Server object - alarms are not shown for now "
                             "(status, cycles and parts are not affected). SINUMERIK may send them from "
-                            "Objects/Sinumerik instead: check with probe_alarms_pi.bat %s, then set Alarm source "
+                            "Objects/Sinumerik instead: check with tools\\probe_alarms_pi.bat %s, then set Alarm source "
                             "= Sinumerik in Settings (alarm_source = \"sinumerik\")",
                             self.cfg.get("id"), self.cfg.get("id"))
                     else:

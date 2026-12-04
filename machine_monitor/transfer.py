@@ -1339,7 +1339,7 @@ class TransferService:
     # ------------------------------------------------- the machine's program folder on the server
     def local_path(self, p: str) -> str:
         """A folder as typed in the settings (N:\\Programma's DVF5000-BMO) as the monitor reaches it. On Windows
-        as it is; on the Pi a drive letter is a share mounted read-only at /mnt/<letter> (mount_share_pi.bat),
+        as it is; on the Pi a drive letter is a share mounted read-only at /mnt/<letter> (tools\\mount_share_pi.bat),
         or elsewhere with [transfer] drives = { "N:" = "/media/programs" }."""
         p = str(p or "").strip()
         if os.name == "nt":
@@ -1349,7 +1349,7 @@ class TransferService:
             k2 = str(k).replace("\\", "/").rstrip("/")
             if q.lower() == k2.lower() or q.lower().startswith(k2.lower() + "/"):
                 return str(v).rstrip("/") + q[len(k2):]
-        m = re.match(r"^([A-Za-z]):(/|$)", q)           # default: N:\... -> /mnt/n/... (mount_share_pi.bat)
+        m = re.match(r"^([A-Za-z]):(/|$)", q)           # default: N:\... -> /mnt/n/... (tools\mount_share_pi.bat)
         if m:
             return f"/mnt/{m.group(1).lower()}" + q[2:]
         return q
@@ -1370,7 +1370,7 @@ class TransferService:
         m = self._m(mid)
         path, shown = self._source(m, sub)
         if not os.path.isdir(path):
-            hint = "" if os.name == "nt" else " - is the share mounted on the monitor? (mount_share_pi.bat)"
+            hint = "" if os.name == "nt" else " - is the share mounted on the monitor? (tools\\mount_share_pi.bat)"
             raise TransferError(f"{shown} cannot be reached from the monitor{hint}")
         items = []
         with os.scandir(path) as it:

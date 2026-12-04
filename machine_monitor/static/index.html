@@ -2032,7 +2032,7 @@ async function showLogin() {
   const first = !st.password_set;
   setBody.innerHTML = `<form class="slogin" id="sLogin" autocomplete="off">
     ${first ? `<p style="margin:0">Choose an admin password for this page. Everyone who changes machines needs it.
-      Forgotten? Run <b>reset_admin_pi.bat</b> on the PC (or <code>python run.py --set-admin-password</code> on the monitor).</p>` :
+      Forgotten? Run <b>tools\\reset_admin_pi.bat</b> on the PC (or <code>python run.py --set-admin-password</code> on the monitor).</p>` :
       `<p style="margin:0">Admin password needed to change machines.</p>`}
     <input type="password" id="sPw" placeholder="${first ? "New admin password (6+ characters)" : "Admin password"}" autocomplete="${first ? "new-password" : "current-password"}">
     ${first ? `<input type="password" id="sPw2" placeholder="Same password again" autocomplete="new-password">` : ""}

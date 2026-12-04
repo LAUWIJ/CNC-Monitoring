@@ -46,7 +46,7 @@ subprogram_patterns = [
 #                transfer_protect = ['^O[89]\d{3}$']   programs that are never replaced (FANUC default: O8xxx/O9xxx)
 #                transfer_folder = 'TNC:\nc_prog\BMO\'   opened first in Programs
 #                program_source = "N:\\Programma's DVF5000-BMO"   the server's folder with this machine's programs
-#                (Raspberry Pi: mount the share once with mount_share_pi.bat; N:\ -> /mnt/n)
+#                (Raspberry Pi: mount the share once with tools\mount_share_pi.bat; N:\ -> /mnt/n)
 # Always: the selected/running program is never replaced, a replaced program is first copied to
 # data/transfer_backup/<id>/ (limited, see below), every transfer is in the History tab.
 # FANUC: CNC memory + memory card (the card is used for DNC operation from the card).
@@ -66,7 +66,7 @@ backup_max_mb = 200   # all machines together; the oldest go first
 id = "m1"
 name = "Machine 1 (Sinumerik)"
 control = "siemens"
-# alarm_source = "sinumerik"   # alarms come from Objects/Sinumerik instead of the Server object (check: probe_alarms_pi.bat)
+# alarm_source = "sinumerik"   # alarms come from Objects/Sinumerik instead of the Server object (check: tools\probe_alarms_pi.bat)
 host = "192.168.1.11"
 port = 4840
 username = "monitor"        # OPC UA user configured on the control
@@ -131,7 +131,7 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # ------------------------------------------------------------------ MTConnect (any brand with an agent)
 # Read-only HTTP: the monitor asks the MTConnect agent for /current once per second (Execution, ControllerMode,
 # Program, PartCount, ToolNumber, Conditions). E.g. DMG MORI (CELOS / MDC), Okuma, Mazak, or an adapter + agent.
-# `python run.py --probe m4` (probe_pi.bat m4) finds the agent (tries 5000, 7878, 5001, 8082, 80) and lists
+# `python run.py --probe m4` (tools\probe_pi.bat m4) finds the agent (tries 5000, 7878, 5001, 8082, 80) and lists
 # every data item it offers.
 # [[machine]]
 # id = "m4"
@@ -150,7 +150,7 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # control = "dmgmdc"          # DMG MORI Machine Data Connector - its own OPC UA address space
 # host = "192.168.1.50"       # the IoTconnector's IP (OPC UA on 4840, anonymous)
 # channel = 1                 # only for multi-channel machines (default 1)
-#   discover the server first with:  python run.py --browse 192.168.1.50   (or browse_opcua_pi.bat)
+#   discover the server first with:  python run.py --browse 192.168.1.50   (or tools\browse_opcua_pi.bat)
 
 # --- Haas -----------------------------------------------------------------------------------------
 # NGC with MTConnect (Settings > Network > MTConnect ON) - also gives alarm texts:

@@ -2,7 +2,7 @@
 
 The password is stored as a salted PBKDF2 hash in data/admin.json - never in config.toml and never in plain
 text. The first visit to the Settings page sets it. If it is forgotten, set a new one on the monitor itself:
-    python run.py --set-admin-password        (reset_admin_pi.bat from the PC)
+    python run.py --set-admin-password        (tools\\reset_admin_pi.bat from the PC)
 That also logs out every browser that was logged in with the old password.
 """
 from __future__ import annotations
