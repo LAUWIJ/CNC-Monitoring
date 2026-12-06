@@ -531,9 +531,13 @@ add a test with the observed pattern first.
   `device/<serial>/report` and sends a single read-only `pushall` sync request on connect. Works on an X1C with
   **LAN-Only mode OFF** (Bambu Cloud / Bambu Handy stay active).
 - **Prepare / Warm-up separation**: added `ExecState.WARMUP` in `model.py` / `engine.py` (`classify`). `PREPARE`,
-  `SLICING`, and pre-print `stg_cur` routines before layer 1 (heating, homing, auto bed leveling, nozzle clean,
-  vibration/lidar/extrusion calibration) emit `ExecState.WARMUP` -> `MachineState.WARMUP` (no cycle opened,
-  excluded from print cycle time; configurable with `prepare_stages = true`, default).
+  `SLICING`, and any `RUNNING` state before layer 1 starts (`layer_num <= 0` with `total_layer_num > 0`, or a
+  non-printing/non-pause `stg_cur` at `layer_num <= 0`) emit `ExecState.WARMUP` -> `MachineState.WARMUP` (no cycle
+  opened, excluded from print cycle time; configurable with `prepare_stages = true`, default). Observed on real X1C
+  firmware: startup heating uses newer stage IDs > 32 such as `stg_cur = 54` ("Waiting for heatbed temp") while
+  `gcode_state = RUNNING` and `layer_num = 0 / total_layer_num > 0`, so gating on layer 0 rather than a fixed stage
+  allowlist keeps all pre-layer-1 routines (including future stage IDs and brief `stg_cur = 0` gaps between steps)
+  in `WARMUP`.
 - **Cycles, tools & alarms**: `completion_counter = True`. `FINISH` -> `program_finished = True` (`COMPLETED`),
   `FAILED` -> `program_aborted = True` (`ABORTED`); brief terminal transitions are latched across polls so a fast
   `FINISH -> IDLE` is never missed, while staying in `FINISH` (observed on real X1C: sits at `gcode_state: FINISH,

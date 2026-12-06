@@ -211,6 +211,23 @@ class TestBambuCodecAndParsing(unittest.TestCase):
         self.assertEqual(sample_from_state(prep_run, prepare_stages=True).exec_state, ExecState.WARMUP)
         self.assertEqual(sample_from_state(prep_run, prepare_stages=False).exec_state, ExecState.RUNNING)
 
+        # Observed on real X1C: stg_cur=54 ("Waiting for heatbed temp"), brief stg_cur=0, or unknown future
+        # stage ID while still at layer 0/127 must all stay WARMUP so a cycle never opens before layer 1.
+        s54 = sample_from_state({"gcode_state": "RUNNING", "stg_cur": 54, "layer_num": 0, "total_layer_num": 127,
+                                 "subtask_name": "Body1"})
+        self.assertEqual(s54.exec_state, ExecState.WARMUP)
+        self.assertEqual(s54.extra["stage"], "Waiting for heatbed temp")
+        s0_pre = sample_from_state({"gcode_state": "RUNNING", "stg_cur": 0, "layer_num": 0, "total_layer_num": 127,
+                                    "subtask_name": "Body1"})
+        self.assertEqual(s0_pre.exec_state, ExecState.WARMUP)
+        s_future = sample_from_state({"gcode_state": "RUNNING", "stg_cur": 77, "layer_num": 0, "total_layer_num": 0,
+                                      "subtask_name": "Body1"})
+        self.assertEqual(s_future.exec_state, ExecState.WARMUP)
+        self.assertEqual(s_future.extra["stage"], "Preparing (stage 77)")
+        # Minimal RUNNING report with no layer counts and stg_cur=0 still counts as RUNNING
+        s_min = sample_from_state({"gcode_state": "RUNNING", "stg_cur": 0, "subtask_name": "Body1"})
+        self.assertEqual(s_min.exec_state, ExecState.RUNNING)
+
         # RUNNING at layer 1 -> RUNNING
         s = sample_from_state({"gcode_state": "RUNNING", "stg_cur": 0, "layer_num": 1, "total_layer_num": 120,
                                "mc_percent": 3, "mc_remaining_time": 45, "subtask_name": "PartA"})

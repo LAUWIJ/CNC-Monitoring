@@ -87,14 +87,21 @@ STAGES = {
     30: "Paused by user G-code",
     31: "Calibrating motor noise",
     32: "Paused (nozzle filament covered)",
+    33: "Paused (cutter error)",
+    34: "Paused (first layer error)",
+    35: "Paused (nozzle clog)",
+    53: "Live view camera calibration",
+    54: "Waiting for heatbed temp",
+    55: "Checking material position",
+    56: "Cutting module offset calibration",
     255: "Idle",
 }
 
-# Stages that represent pre-print preparation when seen before layer 1 starts
-PREPARE_STAGES = frozenset({1, 2, 3, 4, 7, 8, 9, 11, 12, 13, 14, 15, 18, 19, 22, 24, 25, 29, 31})
+# Pause stages (both user/M400/runout pauses and hardware fault pauses)
+PAUSE_STAGES = frozenset({5, 6, 16, 17, 20, 21, 23, 26, 27, 28, 30, 32, 33, 34, 35})
 
 # Pause stages caused by a hardware / printer fault (vs user pause or filament runout)
-FAULT_PAUSE_STAGES = frozenset({17, 20, 21, 23, 26, 27, 28, 32})
+FAULT_PAUSE_STAGES = frozenset({17, 20, 21, 23, 26, 27, 28, 32, 33, 34, 35})
 
 HMS_SEVERITY = {1: "Fatal", 2: "Serious", 3: "Common", 4: "Info"}
 
@@ -337,7 +344,11 @@ def sample_from_state(state: dict, ts: Optional[float] = None,
     if gs in ("PREPARE", "SLICING"):
         exec_state = ExecState.WARMUP
     elif gs == "RUNNING":
-        if prepare_stages and stg in PREPARE_STAGES and (layer is None or layer <= 0):
+        pre_layer = layer is None or layer <= 0
+        if prepare_stages and pre_layer and (
+            (total_layers and total_layers > 0)
+            or (stg is not None and stg not in (-1, 0, 255) and stg not in PAUSE_STAGES)
+        ):
             exec_state = ExecState.WARMUP
         else:
             exec_state = ExecState.RUNNING
@@ -362,6 +373,8 @@ def sample_from_state(state: dict, ts: Optional[float] = None,
         extra["stg_cur"] = stg
         if stg in STAGES:
             extra["stage"] = STAGES[stg]
+        elif exec_state == ExecState.WARMUP and stg not in (-1, 0, 255):
+            extra["stage"] = f"Preparing (stage {stg})"
     if pct is not None and exec_state in (ExecState.RUNNING, ExecState.PAUSED, ExecState.WARMUP, ExecState.ALARM):
         extra["progress"] = max(0, min(100, pct))
     if rem_min is not None and rem_min >= 0 and exec_state in (ExecState.RUNNING, ExecState.PAUSED, ExecState.WARMUP, ExecState.ALARM):
