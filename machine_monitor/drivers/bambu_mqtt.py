@@ -25,8 +25,10 @@ listed in `operator_alarms`). Active AMS slot / external spool is mapped to `too
 """
 from __future__ import annotations
 
+import gzip
 import json
 import logging
+import os
 import socket
 import ssl
 import struct
@@ -103,12 +105,43 @@ PAUSE_STAGES = frozenset({5, 6, 16, 17, 20, 21, 23, 26, 27, 28, 30, 32, 33, 34, 
 # Pause stages caused by a hardware / printer fault (vs user pause or filament runout)
 FAULT_PAUSE_STAGES = frozenset({17, 20, 21, 23, 26, 27, 28, 32, 33, 34, 35})
 
-HMS_SEVERITY = {1: "Fatal", 2: "Serious", 3: "Common", 4: "Info"}
+_HMS_DB: Optional[dict] = None
 
-KNOWN_PRINT_ERRORS = {
-    0x0300400C: "Print canceled by user",
-    0x0500400C: "Print canceled by user",
-}
+
+def _hms_db() -> dict:
+    """Load the bundled offline Bambu HMS + print_error description table once."""
+    global _HMS_DB
+    if _HMS_DB is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bambu_hms.json.gz")
+        try:
+            with gzip.open(path, "rb") as f:
+                doc = json.loads(f.read().decode("utf-8"))
+            _HMS_DB = {"hms": doc.get("hms") or {}, "err": doc.get("err") or {}}
+        except (OSError, ValueError):
+            _HMS_DB = {"hms": {}, "err": {}}
+    return _HMS_DB
+
+
+def lookup_hms(attr: int, code: int) -> str:
+    """Resolve a Bambu HMS (attr, code) pair to its English description."""
+    hms = _hms_db()["hms"]
+    a, c = attr & 0xFFFFFFFF, code & 0xFFFFFFFF
+    for mask in (0xFFFFFFFF, 0xFF00FFFF, 0xFF00FF00):
+        txt = hms.get(f"{a & mask:08X}{c:08X}")
+        if txt:
+            return txt
+    return "Bambu HMS alert"
+
+
+def lookup_print_error(err: int) -> str:
+    """Resolve a Bambu 32-bit `print_error` integer to its English description."""
+    errs = _hms_db()["err"]
+    e = err & 0xFFFFFFFF
+    for mask in (0xFFFFFFFF, 0xFF00FFFF):
+        txt = errs.get(f"{e & mask:08X}")
+        if txt:
+            return txt
+    return f"Print error {format_print_error(e)}"
 
 
 # -------------------------------------------------------------------- minimal MQTT 3.1.1 wire codec
@@ -285,14 +318,12 @@ def alarms_from_state(state: dict) -> list[dict]:
             if hms_id in seen:
                 continue
             seen.add(hms_id)
-            sev = HMS_SEVERITY.get((code >> 16) & 0xFFFF, "Alert")
-            out.append({"code": hms_id, "text": f"Bambu HMS {sev.lower()} alert"})
+            out.append({"code": hms_id, "text": lookup_hms(attr, code)})
     pe = _as_int(state.get("print_error"))
     if pe and pe > 0:
         code_s = format_print_error(pe)
         if code_s not in seen:
-            text = KNOWN_PRINT_ERRORS.get(pe & 0xFFFFFFFF, f"Print error {code_s}")
-            out.append({"code": code_s, "text": text})
+            out.append({"code": code_s, "text": lookup_print_error(pe)})
     return out
 
 

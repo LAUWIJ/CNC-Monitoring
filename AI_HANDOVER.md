@@ -543,8 +543,10 @@ add a test with the observed pattern first.
   `FINISH -> IDLE` is never missed, while staying in `FINISH` (observed on real X1C: sits at `gcode_state: FINISH,
   stg_cur: -1` after a print) only closes once via `CycleEngine` edge detection. Active AMS slot (`A1-1`..`A4-4`)
   or external spool (`EXT`) maps to `tool` / `tool_name` (`read_tool = true`, partial AMS deltas merged by unit/tray
-  id). `hms` alerts (`HMS_XXXX-XXXX-XXXX-XXXX`) and `print_error` -> `read_alarms()` (display only); hardware-fault
-  pause stages (`stg_cur` in `FAULT_PAUSE_STAGES`) -> `ExecState.ALARM`.
+  id). `hms` alerts (`HMS_XXXX-XXXX-XXXX-XXXX`) and `print_error` -> `read_alarms()` (display only), resolved
+  offline against the bundled `machine_monitor/drivers/bambu_hms.json.gz` (~28 kB, 1,941 HMS + 482 print_error
+  English descriptions, loaded lazily via stdlib `gzip`); hardware-fault pause stages (`stg_cur` in
+  `FAULT_PAUSE_STAGES`) -> `ExecState.ALARM`.
 - **Verified 2026-12-06 via live `--probe` on an X1C**: TLS/MQTT connect OK, `pushall` returned full report in
   < 1 s (`gcode_state: FINISH`, `stg_cur: -1`, `nozzle_temp`, `bed_temp`, `alarms: []`, `gcode_file` path
   `/data/Metadata/plate_1.gcode` cleaned by `display_name()`).

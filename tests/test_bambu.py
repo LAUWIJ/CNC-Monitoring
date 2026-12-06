@@ -261,15 +261,20 @@ class TestBambuCodecAndParsing(unittest.TestCase):
         self.assertFalse(s.program_finished)
 
     def test_hms_and_print_error_alarms(self):
-        self.assertEqual(format_hms_code(0x03000200, 0x00010007), "HMS_0300-0200-0001-0007")
+        self.assertEqual(format_hms_code(0x0C000100, 0x00010004), "HMS_0C00-0100-0001-0004")
         alarms = alarms_from_state({
-            "hms": [{"attr": 0x03000200, "code": 0x00010007}, {"attr": 0, "code": 0}],
+            "hms": [
+                {"attr": 0x0C000100, "code": 0x00010004},
+                {"attr": 0x09999999, "code": 0x00019999},   # unknown code -> generic fallback
+                {"attr": 0, "code": 0},
+            ],
             "print_error": 0x0300400C,
         })
-        self.assertEqual(len(alarms), 2)
-        self.assertEqual(alarms[0]["code"], "HMS_0300-0200-0001-0007")
-        self.assertIn("fatal", alarms[0]["text"])
-        self.assertEqual(alarms[1], {"code": "0300-400C", "text": "Print canceled by user"})
+        self.assertEqual(len(alarms), 3)
+        self.assertEqual(alarms[0]["code"], "HMS_0C00-0100-0001-0004")
+        self.assertIn("Micro Lidar", alarms[0]["text"])
+        self.assertEqual(alarms[1], {"code": "HMS_0999-9999-0001-9999", "text": "Bambu HMS alert"})
+        self.assertEqual(alarms[2], {"code": "0300-400C", "text": "The task was canceled."})
         self.assertEqual(alarms_from_state({"hms": [], "print_error": 0}), [])
 
 
