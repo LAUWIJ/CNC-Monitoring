@@ -905,8 +905,9 @@ const MODE_LABEL = { AUTO: "AUTO", MDI: "MDI", MANUAL: "JOG", UNKNOWN: "" };
 // tool label: HEIDENHAIN / SINUMERIK name first (never a bare number), FANUC as T code (lathe: T0101)
 function toolLabel(tool, name, control, group) {
   if (!tool) return "";
-  const fanuc = String(control || "").toLowerCase().startsWith("fanuc");
-  const num = fanuc ? "T" + String(tool).padStart(4, "0") : "T" + tool;
+  const ctl = String(control || "").toLowerCase();
+  const fanuc = ctl.startsWith("fanuc"), bambu = ctl.startsWith("bambu");
+  const num = bambu ? String(tool) : (fanuc ? "T" + String(tool).padStart(4, "0") : "T" + tool);
   const grp = group ? ` <small>group ${group}</small>` : "";
   return name ? `<b>${esc(name)}</b> <small>${esc(num)}</small>${grp}` : `<b>${esc(num)}</b>${grp}`;
 }
@@ -964,28 +965,42 @@ function cardMore(m, L, st, inCycle, now) {
   if (st === "OFFLINE") return "";
   const out = [];
   const typ = m.typical_s;
+  const X = L.extra || {};
   if (inCycle && typ) {
     const el = now - L.cycle_start - (L.cycle_wait_s || 0);
     const over = el > typ;
     out.push(`<div class="ln"><span>Cycle <b>${fmtDur(el)}</b> of usually ${fmtDur(typ)}</span>
       <span>${over ? `<b>${fmtDur(el - typ)}</b> longer than usual` : `ready ≈ <b>${fmtSince(now + typ - el)}</b>`}</span></div>
       <div class="pbar${over ? " over" : ""}"><div style="width:${Math.min(100, 100 * el / typ).toFixed(1)}%"></div></div>`);
+  } else if (inCycle && X.progress != null) {
+    const pct = Math.max(0, Math.min(100, Number(X.progress) || 0));
+    const left = X.remaining_min > 0 ? `ready ≈ <b>${fmtSince(now + X.remaining_min * 60)}</b>` : "";
+    const lay = X.layer ? ` · layer <b>${esc(X.layer)}</b>` : "";
+    out.push(`<div class="ln"><span>Progress <b>${pct}%</b>${lay}</span><span>${left}</span></div>
+      <div class="pbar"><div style="width:${pct}%"></div></div>`);
   } else if (inCycle) {
     out.push(`<div class="ln"><span>First run of this program - no usual time yet</span></div>`);
   } else if (m.last_part_ts) {
     out.push(`<div class="ln"><span>Last part <b>${fmtSince(m.last_part_ts)}</b></span>${typ ? `<span>usually ${fmtDur(typ)}</span>` : ""}</div>`);
   }
   const mode = MODE_LABEL[L.mode] ?? (L.mode || "");
-  const X = L.extra || {};
   const line = X.line != null && X.line !== "" ? ` · line ${esc(X.line)}`
     : X.seq_no ? ` · N${esc(X.seq_no)}`
-    : X.act_block ? ` · <span title="${esc(X.act_block)}">${esc(String(X.act_block).slice(0, 32))}</span>` : "";
+    : X.act_block ? ` · <span title="${esc(X.act_block)}">${esc(String(X.act_block).slice(0, 32))}</span>`
+    : X.stage && X.stage !== "Idle" && X.stage !== "Printing" ? ` · ${esc(X.stage)}` : "";
   const sub = L.current_program && L.current_program !== L.program
     ? `${st === "PAUSED" || st === "WAIT_ROBOT" || st === "WAITING" ? "held in" : "now in"} <b>${esc(L.current_program)}</b>`
     : (L.program ? "in the main program" : "");
   const tool = L.tool ? ` · tool ${toolLabel(L.tool, L.tool_name, m.control, L.tool_group)}` : "";
   if (mode || sub || line || tool)
     out.push(`<div class="ln" style="justify-content:flex-start;flex-wrap:wrap">${mode ? `<span class="mode${mode === "JOG" || mode === "MDI" ? " man" : ""}">${mode}</span>` : ""}<span>${sub}${line}${tool}</span></div>`);
+  if (X.nozzle_temp != null || X.bed_temp != null) {
+    const temps = [];
+    if (X.nozzle_temp != null) temps.push(`Nozzle ${Math.round(X.nozzle_temp)}${X.nozzle_target ? `/${Math.round(X.nozzle_target)}` : ""}°C`);
+    if (X.bed_temp != null) temps.push(`Bed ${Math.round(X.bed_temp)}${X.bed_target ? `/${Math.round(X.bed_target)}` : ""}°C`);
+    if (X.chamber_temp != null) temps.push(`Chamber ${Math.round(X.chamber_temp)}°C`);
+    out.push(`<div class="ln"><span>${esc(temps.join(" · "))}</span></div>`);
+  }
   return out.length ? `<div class="more">${out.join("")}</div>` : "";
 }
 
@@ -2194,7 +2209,7 @@ function showEdit(m) {
   SET.edit = m;
   $("#setTitle").textContent = m.isNew ? "Add machine" : `Edit ${m.values.name || m.id}`;
   const fields = SET.data.fields.filter((f) => !f.controls || f.controls.includes(m.control));
-  const main = fields.filter((f) => ["name", "host", "port", "enabled", "username", "password", "security"].includes(f.key));
+  const main = fields.filter((f) => ["name", "host", "port", "enabled", "username", "password", "security", "serial", "access_code"].includes(f.key));
   const warm = fields.filter((f) => f.key === "warmup_programs");
   const opal = fields.filter((f) => f.key === "operator_alarms");
   const more = fields.filter((f) => !main.includes(f) && !warm.includes(f) && !opal.includes(f));

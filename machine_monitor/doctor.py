@@ -15,7 +15,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
-DEFAULT_PORTS = {"fanuc": 8193, "siemens": 4840, "heidenhain": 19000, "mtconnect": 5000, "dmgmdc": 4840, "haas": 5051}
+DEFAULT_PORTS = {"fanuc": 8193, "siemens": 4840, "heidenhain": 19000, "mtconnect": 5000, "dmgmdc": 4840, "haas": 5051, "bambu": 8883}
 NEEDS = {"siemens": ("asyncua", "asyncua"), "dmgmdc": ("asyncua", "asyncua"), "heidenhain": ("pyLSV2", "pyLSV2")}   # control -> (import, pip name)
 CONTROLS = set(DEFAULT_PORTS) | {"simulator"}
 
@@ -77,6 +77,8 @@ def run(root: str, cfg_path: str, connect: bool = True) -> Report:
                     problems.append(f"{m.get('id')}: unknown control '{m.get('control')}'")
                 if c != "simulator" and not m.get("host"):
                     problems.append(f"{m.get('id')}: no host")
+                if c == "bambu" and not m.get("serial"):
+                    problems.append(f"{m.get('id')}: no serial")
             dup = sorted({i for i in ids if ids.count(i) > 1 and i})
             if dup:
                 problems.append("duplicate id " + ", ".join(dup))

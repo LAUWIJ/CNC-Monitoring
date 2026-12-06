@@ -169,3 +169,18 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # host = "192.168.1.61"       # classic control: the serial to Ethernet converter's IP
 # port = 5051
 #   test first with:  python run.py --probe 192.168.1.61 --control haas
+
+# --- Bambu Lab (X1C, P1S/P1P, A1 - local MQTT over TLS, read-only, no extra packages) -------------
+# Serial number: printer touchscreen -> Settings > Device
+# LAN Access Code: printer touchscreen -> Settings > Network
+# [[machine]]
+# id = "x1c"
+# name = "Bambu X1C"
+# control = "bambu"
+# host = "192.168.1.70"
+# port = 8883
+# serial = "00M09A123456789"
+# access_code = "12345678"
+# prepare_stages = true       # true = heating, homing, bed leveling & calibration before layer 1 show as Warm-up
+# read_tool = true            # true = track active AMS slot / external spool as the active tool
+#   test first with:  python run.py --probe x1c

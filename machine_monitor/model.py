@@ -14,6 +14,7 @@ from typing import Optional
 class ExecState(str, Enum):
     """What the NC channel is doing right now."""
     RUNNING = "RUNNING"      # program/MDI block is executing (cycle start lit)
+    WARMUP = "WARMUP"        # preparing / warming up / bed leveling / calibration (not a cycle)
     PAUSED = "PAUSED"        # program active but stopped: feed hold, M0/M1, NC-stop, single block wait
     WAITING = "WAITING"      # part finished, program still active but waiting (e.g. M60 pallet clearance)
     IDLE = "IDLE"            # reset state, no program active
