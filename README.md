@@ -10,7 +10,7 @@
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
   <img alt="Runs on Windows and Raspberry Pi" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20Raspberry%20Pi-555">
-  <img alt="FANUC, SINUMERIK, HEIDENHAIN, MTConnect" src="https://img.shields.io/badge/controls-FANUC%20%C2%B7%20SINUMERIK%20%C2%B7%20HEIDENHAIN%20%C2%B7%20MTConnect-0ca30c">
+  <img alt="FANUC, SINUMERIK, HEIDENHAIN, MTConnect, Bambu Lab" src="https://img.shields.io/badge/controls-FANUC%20%C2%B7%20SINUMERIK%20%C2%B7%20HEIDENHAIN%20%C2%B7%20MTConnect%20%C2%B7%20Bambu%20Lab-0ca30c">
 </p>
 
 <p align="center">
@@ -114,6 +114,7 @@ stays on your own Raspberry Pi or PC, and every browser in the building can show
 | **DMG MORI** with IoTconnector / CELOS | MDC (OPC UA) | The Machine Data Connector | ✅ in daily use |
 | **Haas** NGC and classic | MTConnect or Machine Data Collection | MTConnect on, or Setting 143 | 🧪 looking for testers |
 | **MTConnect** (Okuma, Mazak, …) | MTConnect agent | An MTConnect agent | 🧪 experimental |
+| **Bambu Lab** X1C, P1S/P1P, A1 | Local MQTT over TLS (port 8883) | IP, Serial Number & LAN Access Code *(read-only; works without LAN-Only mode)* | ✅ verified on X1C |
 
 Details per control: [Technical reference](docs/TECHNICAL.md#per-control).
 
@@ -167,5 +168,5 @@ FANUC's FOCAS2 library is not covered by this license. Only FANUC's Linux librar
 included (unchanged, FANUC allows it to be redistributed); the Windows libraries are not - see `NOTICE.md`,
 which also lists the third-party packages and trademarks.
 
-This project is not affiliated with, endorsed by or supported by FANUC, Siemens, HEIDENHAIN, DN Solutions or
+This project is not affiliated with, endorsed by or supported by FANUC, Siemens, HEIDENHAIN, DN Solutions, Bambu Lab or
 any other machine or control builder. Their names are only used to say which controls it works with.
