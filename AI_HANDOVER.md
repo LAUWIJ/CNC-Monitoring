@@ -79,7 +79,7 @@ add a test with the observed pattern first.
 | `machine_monitor/store.py` | SQLite: `machines`, `state_segments`, `cycles` (auto-migrates new columns). Live status in memory, persisted once a minute (SD card friendly) |
 | `machine_monitor/web.py` | HTTP server + JSON API (`/api/overview`, `/timeline`, `/cycles`, `/programs`, `/search`, `/cycles.csv`) |
 | `machine_monitor/static/index.html` | the whole dashboard: vanilla JS + SVG, no external libraries |
-| `machine_monitor/drivers/*.py` | `siemens_opcua.py`, `heidenhain_lsv2.py`, `fanuc_focas.py` (ctypes), `simulator.py` |
+| `machine_monitor/drivers/*.py` | `siemens_opcua.py`, `heidenhain_lsv2.py`, `fanuc_focas.py` (ctypes), `dmg_mdc.py`, `haas_mdc.py`, `mtconnect.py`, `bambu_mqtt.py` (stdlib TLS MQTT 3.1.1), `simulator.py` |
 | `config.example.toml` | all options with comments; copy to `config.toml` |
 | `config.demo.toml` | 4 simulated machines for `--demo` |
 | `start.bat`, `tools\probe.bat` | Windows run / test one machine |
@@ -523,6 +523,32 @@ add a test with the observed pattern first.
   `weekRecord-<year>-<week>`) and again when the record falls while the page is open; none with
   prefers-reduced-motion. Note: adding machines raises the shop total, so records come easier after that.
 - Tests: `tests/test_week_record.py`.
+
+## 5n. Bambu Lab support (2026-12-06, verified on X1C)
+- `machine_monitor/drivers/bambu_mqtt.py`, `control = "bambu"`: zero external dependencies — built-in minimal
+  MQTT 3.1.1 over TLS client (`ssl` + `socket` + `struct`, port 8883, username `bblp`, password = `access_code`
+  stored in `settings.SECRET` so it is never sent back to the browser). Read-only: subscribes to
+  `device/<serial>/report` and sends a single read-only `pushall` sync request on connect. Works on an X1C with
+  **LAN-Only mode OFF** (Bambu Cloud / Bambu Handy stay active).
+- **Prepare / Warm-up separation**: added `ExecState.WARMUP` in `model.py` / `engine.py` (`classify`). `PREPARE`,
+  `SLICING`, and pre-print `stg_cur` routines before layer 1 (heating, homing, auto bed leveling, nozzle clean,
+  vibration/lidar/extrusion calibration) emit `ExecState.WARMUP` -> `MachineState.WARMUP` (no cycle opened,
+  excluded from print cycle time; configurable with `prepare_stages = true`, default).
+- **Cycles, tools & alarms**: `completion_counter = True`. `FINISH` -> `program_finished = True` (`COMPLETED`),
+  `FAILED` -> `program_aborted = True` (`ABORTED`); brief terminal transitions are latched across polls so a fast
+  `FINISH -> IDLE` is never missed, while staying in `FINISH` (observed on real X1C: sits at `gcode_state: FINISH,
+  stg_cur: -1` after a print) only closes once via `CycleEngine` edge detection. Active AMS slot (`A1-1`..`A4-4`)
+  or external spool (`EXT`) maps to `tool` / `tool_name` (`read_tool = true`, partial AMS deltas merged by unit/tray
+  id). `hms` alerts (`HMS_XXXX-XXXX-XXXX-XXXX`) and `print_error` -> `read_alarms()` (display only); hardware-fault
+  pause stages (`stg_cur` in `FAULT_PAUSE_STAGES`) -> `ExecState.ALARM`.
+- **Verified 2026-12-06 via live `--probe` on an X1C**: TLS/MQTT connect OK, `pushall` returned full report in
+  < 1 s (`gcode_state: FINISH`, `stg_cur: -1`, `nozzle_temp`, `bed_temp`, `alarms: []`, `gcode_file` path
+  `/data/Metadata/plate_1.gcode` cleaned by `display_name()`).
+- **Dashboard**: `loadTrend()` clears `#trendTitle`/`#trendHint`/`#trendChart` when `!selProgram` and guards
+  against stale async responses (`trendGen`) when switching machines/periods; enlarged card shows printer progress,
+  layer count, ETA and temperatures when present; `toolLabel` omits the CNC `T` prefix for `bambu`.
+- Tests: `tests/test_bambu.py` (codec, delta/AMS merge, prepare/running/pause/alarm mapping, `CycleEngine`
+  integration, fake MQTT broker with QoS 0/1 & PUBACK, Settings secret masking, `--doctor`).
 
 ## 5k. Haas support (2026-12-01, prepared - no Haas in the shop, not verified on a real machine)
 - Two routes. NGC: built-in MTConnect agent on port 8082 -> existing `mtconnect` driver (8082 is in its probe

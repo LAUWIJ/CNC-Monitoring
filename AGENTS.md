@@ -1,7 +1,8 @@
 # Instructions for AI agents
 
-This repository is a CNC machine monitor: it reads FANUC, SIEMENS SINUMERIK, HEIDENHAIN and MTConnect controls
-on a shop network and shows a dashboard on port 8080. It runs on a Windows PC or a Raspberry Pi.
+This repository is a CNC machine monitor: it reads FANUC, SIEMENS SINUMERIK, HEIDENHAIN, DMG MORI MDC, Haas,
+MTConnect and Bambu Lab controls on a shop network and shows a dashboard on port 8080. It runs on a Windows PC
+or a Raspberry Pi.
 
 You may be connected to **real production machines**. Read the safety rules before you run anything.
 
@@ -66,10 +67,11 @@ python run.py --add-machine m14 --control fanuc --host 192.168.1.40 --name "Puma
 python run.py --probe m14              (read-only: connects and shows what the control reports)
 ```
 
-`--control` is `fanuc`, `siemens`, `heidenhain` or `mtconnect`. SINUMERIK also needs an OPC UA user and
-password (`username`, `password` in `config.toml`); FANUC on Windows needs FANUC's FOCAS2 DLLs in `FOCAS\`
-(licensed, not in the repository - see `FOCAS/README.txt`). A running monitor picks up machines added on the
-command line after a restart; machines added in the dashboard start at once. All options per control:
+`--control` is `fanuc`, `siemens`, `heidenhain`, `dmgmdc`, `haas`, `mtconnect` or `bambu`. SINUMERIK also needs
+an OPC UA user and password (`username`, `password` in `config.toml`); Bambu Lab needs the printer's `serial` and
+`access_code` (LAN-Only mode is not required for read-only monitoring); FANUC on Windows needs FANUC's FOCAS2
+DLLs in `FOCAS\` (licensed, not in the repository - see `FOCAS/README.txt`). A running monitor picks up machines
+added on the command line after a restart; machines added in the dashboard start at once. All options per control:
 `config.example.toml`.
 
 ## Tests
