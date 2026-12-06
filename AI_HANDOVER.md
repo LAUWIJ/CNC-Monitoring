@@ -550,9 +550,8 @@ add a test with the observed pattern first.
 - **Verified 2026-12-06 via live `--probe` on an X1C**: TLS/MQTT connect OK, `pushall` returned full report in
   < 1 s (`gcode_state: FINISH`, `stg_cur: -1`, `nozzle_temp`, `bed_temp`, `alarms: []`, `gcode_file` path
   `/data/Metadata/plate_1.gcode` cleaned by `display_name()`).
-- **Dashboard**: `loadTrend()` clears `#trendTitle`/`#trendHint`/`#trendChart` when `!selProgram` and guards
-  against stale async responses (`trendGen`) when switching machines/periods; enlarged card shows printer progress,
-  layer count, ETA and temperatures when present; `toolLabel` omits the CNC `T` prefix for `bambu`.
+- **Dashboard**: enlarged card shows printer progress, layer count, ETA and temperatures when present; `toolLabel`
+  omits the CNC `T` prefix for `bambu`.
 - Tests: `tests/test_bambu.py` (codec, delta/AMS merge, prepare/running/pause/alarm mapping, `CycleEngine`
   integration, fake MQTT broker with QoS 0/1 & PUBACK, Settings secret masking, `--doctor`).
 
