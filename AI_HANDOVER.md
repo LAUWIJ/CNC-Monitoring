@@ -85,7 +85,7 @@ add a test with the observed pattern first.
 | `start.bat`, `tools\probe.bat` | Windows run / test one machine |
 | `setup_pi.bat`, `deploy.bat`, `tools\rollback_pi.bat`, `tools\logs_pi.bat`, `tools\probe_pi.bat`, `tools\probe_files_pi.bat`, `tools\opcua_rights_pi.bat`, `tools\backup_pi.bat`, `tools\fix_history_pi.bat`, `tools\db_stats_pi.bat`, `tools\reset_admin_pi.bat` | Raspberry Pi installation and maintenance from the Windows PC |
 | `pi/` | Pi side: `setup_pi.sh`, `after_deploy.sh`, `rollback.sh`, `backup.py`, systemd user units; `pi_settings.bat` = Pi address |
-| `tools/` | helper scripts (probes, Pi maintenance, repairs), listed in `tools/README.md`. They start with `cd /d "%~dp0.."` so they run from the project folder; only `install`, `start`, `doctor`, `setup_pi` and `deploy` stay in the root |
+| `tools/` | helper scripts (probes, Pi maintenance, repairs), listed in `tools/README.md`. They start with `cd /d "%~dp0.."` so they run from the project folder; only `install`, `demo`, `start`, `doctor`, `setup_pi` and `deploy` stay in the root |
 | `docs/` | `SETUP.md` (step-by-step installation), `MANUAL.md` (user manual), `TECHNICAL.md` (per-control details, detection rules, config, API - the old README content), `images/` (screenshots from a demo with neutral machine names - never a real shop's names or addresses) |
 
 ## 4. Setup for a new site
@@ -346,6 +346,11 @@ add a test with the observed pattern first.
 - Not verified on a machine yet: which data items DMG MORI's agent offers (e.g. whether PartCount and the MAIN
   program are there) decides how good cycle detection is; without PartCount the engine falls back to
   Execution PROGRAM_COMPLETED / READY.
+- Tool life (Dec 2026, first version from an Okuma tester's `/assets` screenshots, not yet confirmed on a machine):
+  `read_tool_life()` GETs `/assets?type=CuttingTool&count=1000` (host root, no device prefix), `parse_cutting_tools`
+  -> per tool number (ProgramToolNumber, else serialNumber; Okuma's toolId is the same for all tools) the
+  ToolLife MINUTES/PART_COUNT with countDirection UP/DOWN, initial and limit; `tool_life_groups` -> single-tool
+  groups `grp = -T` like Heidenhain. No assets / error -> retry after 10 min. Tests: `tests/test_mtconnect_tools.py`.
 
 ## 5c. Month / year views: daily summary
 

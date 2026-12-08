@@ -122,9 +122,8 @@ Details per control: [Technical reference](docs/TECHNICAL.md#per-control).
 
 1. Download the newest version from [Releases](../../releases) (*Source code (zip)*) and unzip it, for example to `C:\CNC-Monitoring`.
 2. Double-click **`install.bat`**. It installs Python if needed, and everything the monitor uses.
-3. In that folder, click the address bar of the Explorer window, type `cmd` and press Enter. In the black
-   window, type `start.bat --demo` and press Enter.
-4. Open **http://localhost:8080** in your browser: simulated machines with two days of history.
+3. Double-click **`demo.bat`**. The dashboard opens in your browser (http://localhost:8080) with simulated
+   machines and two days of history. Close the black window to stop the demo.
 
 Ready for your own machines? Follow **[How to set up](docs/SETUP.md)** – step by step, from checking your
 machines to a screen in the shop.

@@ -1,7 +1,7 @@
 # Tools
 
 Helper scripts for checking, testing and maintaining the monitor. You don't need them for daily use: that
-is `install.bat`, `start.bat`, `doctor.bat`, `setup_pi.bat` and `deploy.bat` in the main folder.
+is `install.bat`, `demo.bat`, `start.bat`, `doctor.bat`, `setup_pi.bat` and `deploy.bat` in the main folder.
 
 Double-click a script, or run it from a command window in the main folder, e.g. `tools\probe_pi.bat m3`.
 Scripts ending in `_pi` work on the Raspberry Pi from this PC (over SSH, with the address in
