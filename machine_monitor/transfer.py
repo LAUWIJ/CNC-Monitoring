@@ -34,6 +34,7 @@ import hmac
 import json
 import logging
 import os
+import pathlib
 import re
 import shutil
 import tempfile
@@ -661,11 +662,12 @@ class HeidenhainFiles(FileSession):
         remote = join(folder if folder.endswith("\\") else folder + "\\", name)
         binary = self._binary(name)
         src = local if binary else self.text_for_tnc(local)
+        arg = src if binary else _WholeLinePath(src)        # text: whole lines per block (iTNC 530)
         try:
             try:
-                ok = self.con.send_file(local_path=src, remote_path=remote, override_file=True, binary_mode=binary)
+                ok = self.con.send_file(local_path=arg, remote_path=remote, override_file=True, binary_mode=binary)
             except TypeError:
-                ok = self.con.send_file(src, remote, True, binary)
+                ok = self.con.send_file(arg, remote, True, binary)
         finally:
             if src != local:
                 try:
@@ -679,6 +681,46 @@ class HeidenhainFiles(FileSession):
         fn = getattr(self.con, "delete_file", None)
         if fn and not fn(path):
             raise TransferError(f"cannot delete {path}")
+
+
+class _WholeLines:
+    """What pyLSV2's send_file reads an NC text program from: every read(n) ends at a line end (NUL).
+    pyLSV2 cuts the file into blocks of (buffer size - 10) bytes wherever they fall, and an iTNC 530 treats the
+    end of every block as the end of a line: a line cut in two became two lines ("L X-4" + "ERROR = .7867",
+    or "; [...] !") - 2026-12-08. TNCremo sends whole lines per block. A single line longer than a block (not
+    in real NC programs) is still cut."""
+
+    def __init__(self, data: bytes):
+        self.data, self.pos = data, 0
+
+    def read(self, n: int = -1) -> bytes:
+        end = len(self.data) if n is None or n < 0 else self.pos + n
+        if end < len(self.data):
+            cut = self.data.rfind(b"\x00", self.pos, end)
+            if cut >= self.pos:
+                end = cut + 1
+        chunk = self.data[self.pos:end]
+        self.pos += len(chunk)
+        return chunk
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class _WholeLinePath(type(pathlib.Path())):
+    """A path whose binary read hands pyLSV2 whole lines per block (see _WholeLines)."""
+
+    def open(self, mode="r", *args, **kwargs):
+        if "r" in mode and "b" in mode:
+            with super().open("rb") as f:
+                return _WholeLines(f.read())
+        return super().open(mode, *args, **kwargs)
 
 
 def _lsv2_err(con):
