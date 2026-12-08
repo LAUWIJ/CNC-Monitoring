@@ -153,24 +153,23 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 #   discover the server first with:  python run.py --browse 192.168.1.50   (or tools\browse_opcua_pi.bat)
 
 # --- Haas -----------------------------------------------------------------------------------------
-# NGC with MTConnect (Settings > Network > MTConnect ON) - also gives alarm texts:
-# [[machine]]
-# id = "m15"
-# name = "VF-2"
-# control = "mtconnect"
-# host = "192.168.1.60"
-# port = 8082
-#
-# or Machine Data Collection (Q-commands), port = Setting 143 on the control:
+# Machine Data Collection (Q-commands), port = Setting 143 on the control (empty = 5051):
 # [[machine]]
 # id = "m16"
 # name = "ST-20"
 # control = "haas"
 # host = "192.168.1.61"       # classic control: the serial to Ethernet converter's IP
-# port = 5051
-#   test first with:  python run.py --probe 192.168.1.61 --control haas
+#
+# or the NGC's built-in MTConnect agent (Settings > Network > MTConnect ON) - also alarm texts:
+# [[machine]]
+# id = "m15"
+# name = "VF-2"
+# control = "haas"
+# protocol = "mtconnect"      # port empty = 8082
+# host = "192.168.1.60"
+#   test first with:  python run.py --probe <ip> --control haas   (shows both connections)
 
-# --- Bambu Lab (X1C, P1S/P1P, A1 - local MQTT over TLS, read-only, no extra packages) -------------
+# --- Bambu Lab (verified on X1C; P1S/P1P and A1 untested) - local MQTT over TLS, read-only ---------
 # Serial number: printer touchscreen -> Settings > Device
 # LAN Access Code: printer touchscreen -> Settings > Network
 # [[machine]]

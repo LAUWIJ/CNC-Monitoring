@@ -1587,14 +1587,22 @@ function renderCycles(rows) {
 }
 
 // ---------------------------------------------------------- trend chart
+let trendGen = 0;
 async function loadTrend() {
-  if (!selProgram) return;
+  const gen = ++trendGen;
+  if (!selProgram) {
+    $("#trendTitle").textContent = "Cycle time trend";
+    $("#trendHint").textContent = "Select a program";
+    $("#trendChart").innerHTML = `<p class="hint">No completed cycles in this period</p>`;
+    return;
+  }
   const [mid, prog] = selProgram.split("|");
   const params = trendAll
     ? new URLSearchParams({ from: 0, to: nowS() + 60, machine: mid, program: prog, limit: 1000 }).toString()
     : qs({ machine: mid, program: prog, limit: 400 });
   const rows = (await fetch(`/api/cycles?${params}`).then((r) => r.json()))
     .filter((c) => c.result === "COMPLETED").reverse();
+  if (gen !== trendGen) return;
   $("#trendTitle").textContent = `Cycle time trend · ${prog}`;
   $("#trendHint").textContent = `${mname(mid)} · ${rows.length} completed cycles${trendAll ? " · all history" : ""}`;
   const host = $("#trendChart");
@@ -2178,7 +2186,7 @@ function fieldHtml(f, m) {
   else if (f.type === "password") inp = `<input type="password" id="${id}" autocomplete="new-password" placeholder="${v && v.set ? "(unchanged - type to replace)" : ""}">` +
     (v && v.set ? `<label class="shelp"><input type="checkbox" id="${id}_clear"> remove the stored password</label>` : "");
   else if (f.type === "lines") inp = `<textarea id="${id}" rows="3" spellcheck="false" placeholder="e.g. PLC 215">${esc(val)}</textarea>`;
-  else if (f.type === "int") inp = `<input type="number" id="${id}" value="${esc(val)}" placeholder="${f.key === "port" ? esc((SET.data.controls.find((c) => c.id === m.control) || {}).port || "") : ""}">`;
+  else if (f.type === "int") inp = `<input type="number" id="${id}" value="${esc(val)}" placeholder="${f.key === "port" ? esc(m.control === "haas" && m.values.protocol === "mtconnect" ? 8082 : (SET.data.controls.find((c) => c.id === m.control) || {}).port || "") : ""}">`;
   else inp = `<input type="text" id="${id}" value="${esc(val === false ? "false" : val)}">`;
   const help = (f.help_for || {})[m.control] || f.help;
   return `<label for="${id}">${esc(f.label)}</label><div>${inp}${help ? `<div class="shelp">${esc(help)}</div>` : ""}</div>`;
@@ -2209,7 +2217,7 @@ function showEdit(m) {
   SET.edit = m;
   $("#setTitle").textContent = m.isNew ? "Add machine" : `Edit ${m.values.name || m.id}`;
   const fields = SET.data.fields.filter((f) => !f.controls || f.controls.includes(m.control));
-  const main = fields.filter((f) => ["name", "host", "port", "enabled", "username", "password", "security", "serial", "access_code"].includes(f.key));
+  const main = fields.filter((f) => ["name", "host", "protocol", "port", "enabled", "username", "password", "security", "serial", "access_code"].includes(f.key));
   const warm = fields.filter((f) => f.key === "warmup_programs");
   const opal = fields.filter((f) => f.key === "operator_alarms");
   const more = fields.filter((f) => !main.includes(f) && !warm.includes(f) && !opal.includes(f));
@@ -2237,6 +2245,7 @@ function showEdit(m) {
     <div id="sOut"></div>`;
   const keep = () => { const { vals } = readFields(m); Object.assign(m.values, vals); m.wait = readWait(); if (m.isNew) m.id = $("#sId").value.trim(); };
   $("#sCtl").onchange = () => { keep(); m.control = $("#sCtl").value; showEdit(m); };
+  if ($("#sf_protocol")) $("#sf_protocol").onchange = () => { keep(); showEdit(m); };   // Haas: port placeholder
   $("#sWaitAdd").onclick = () => { $("#sWait").insertAdjacentHTML("beforeend", waitRow({ reason: "robot", action: "pause" })); bindWait(); $("#sWait").lastElementChild.querySelector("input").focus(); };
   const bindWait = () => setBody.querySelectorAll("[data-wdel]").forEach((b) => b.onclick = () => b.parentElement.remove());
   bindWait();

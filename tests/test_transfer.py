@@ -460,3 +460,25 @@ def test_heidenhain_text_is_sent_with_nul_line_ends(tmp_path):
     assert b"\r" not in h.con.sent[0] and b"\n" not in h.con.sent[0] and h.con.sent[0].count(b"\x00") == 4
     assert h.con.sent[1] == "TNC:\\PROGRAMMA\\" + p.name and not h.con.sent[2]
     assert not os.path.exists(str(p) + ".tnc")                        # converted copy removed
+
+
+def test_heidenhain_text_blocks_end_at_a_line_end(tmp_path):
+    """pyLSV2 reads (buffer size - 10) bytes per block; an iTNC 530 ends a line at every block end."""
+    from machine_monitor.transfer import HeidenhainFiles, _WholeLinePath
+    lines = [f"{i} L X+{i * 1.2345:.4f} Y-{i * 0.5:.4f} FMAX" for i in range(400)]
+    p = tmp_path / "P.H"
+    p.write_text("\n".join(lines) + "\n")
+    src = HeidenhainFiles.text_for_tnc(str(p))
+    path = _WholeLinePath(src)
+    assert path.is_file() and path.name == "P.H.tnc"
+    for size in (246, 1014, 4086):
+        blocks = []
+        with path.open("rb") as f:               # the same loop as pyLSV2's send_file
+            while True:
+                b = bytearray(f.read(size))
+                if not b:
+                    break
+                assert len(b) <= size
+                blocks.append(bytes(b))
+        assert all(b.endswith(b"\x00") for b in blocks)
+        assert b"".join(blocks) == open(src, "rb").read()

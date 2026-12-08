@@ -600,6 +600,10 @@ add a test with the observed pattern first.
   seen, so a restart does not re-mail; skip "M:" messages; skip door/guard open (notify.DOOR_RE, "skip_doors", default on); deny list, "<id>: text" = one machine; cooldown via the
   notifications table), WAIT_ROBOT / WAITING / OFFLINE longer than N min, once per episode (key = state_since).
   Only machines with a running worker (active=lambda: rt.workers) - switched-off machines are not mailed.
+- 2026-12-08: an outside tester (Haas NGC) got the Setting 143 route connected with the port left empty; typing
+  8082 (the MTConnect agent) failed. Since then one control type with a choice: `protocol = "mdc"` (default,
+  HaasMdcDriver) or `"mtconnect"` (make_driver hands the MTConnect driver port 8082 when none is set). Settings
+  field *Connection*; the connection test explains a port of the other route (`settings.haas_port_hint`).
 - Mail: 365 direct send default (port 25, STARTTLS, no login, host from the sender's domain); user decided internal
   recipients only (2026-11-27). Settings in data/notify.json (0600), edited via GET /api/notify, POST
   /api/settings/notify(-test), admin token. Log table `notifications` (shown as "Last e-mails"). Not in demo mode.

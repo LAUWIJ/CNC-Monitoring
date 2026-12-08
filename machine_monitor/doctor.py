@@ -47,6 +47,8 @@ def _target(m):
     if "://" in host:                                  # MTConnect URL
         u = urlparse(host)
         return u.hostname or "", u.port or port or (443 if u.scheme == "https" else 80)
+    if not port and m.get("control") == "haas" and str(m.get("protocol") or "").lower() == "mtconnect":
+        return host, 8082                              # Haas NGC MTConnect agent
     return host, port or DEFAULT_PORTS.get(m.get("control"), 0)
 
 
