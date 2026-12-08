@@ -5,7 +5,7 @@ The details behind the dashboard: what each control needs, how parts are detecte
 see the [User manual](MANUAL.md). Working on the code (or with an AI assistant)? Start with
 [AI_HANDOVER.md](../AI_HANDOVER.md) and [AGENTS.md](../AGENTS.md).
 
-Quick start without machines: `python run.py --demo`, then open http://localhost:8080 (simulated machines with
+Quick start without machines: double-click `demo.bat` (or `python run.py --demo`), then http://localhost:8080 (simulated machines with
 two days of history).
 
 ## Real machines
@@ -193,6 +193,9 @@ occasional break does not count). When the machine is not producing it shows how
     set per machine with `tool_in_spindle = "D17032"`. Names and life come from `TNC:\table\tool.t`, read when
     connecting, at the start of a part after a setup, at the end of every part and for an unknown tool number.
     Tools swapped or a life reset in manual mode show their new life from the start of the next part.
+- **MTConnect** (e.g. Okuma): the tool number from `ToolNumber` in `/current`; tool life from the agent's
+  `/assets?type=CuttingTool` (`ToolLife` in minutes or part count, counting up or down; status *EXPIRED* counts
+  as 0), read at connect and at the end of every part. First version, built from an Okuma sample.
 - Life in minutes is turned into parts with the tool's usual time per part.
 
 > **⚠ Machines with an external tool manager (e.g. Soflex on older Hermle machines with an extra tool
@@ -240,7 +243,7 @@ machine_monitor/drivers/   siemens_opcua.py, heidenhain_lsv2.py, fanuc_focas.py,
 machine_monitor/store.py   SQLite (data/monitor.db)
 machine_monitor/web.py     API + dashboard (static/index.html)
 tests/test_engine.py       scenarios: macros, feed hold, M99 loops, aborts, network drops
-install.bat, start.bat, doctor.bat, setup_pi.bat, deploy.bat    everyday scripts (Windows)
+install.bat, demo.bat, start.bat, doctor.bat, setup_pi.bat, deploy.bat    everyday scripts (Windows)
 tools/                     helper scripts: probes, Pi maintenance, repairs (see tools/README.md)
 pi/                        the Raspberry Pi side: install, deploy, rollback, backup, systemd units
 docs/                      set-up guide, user manual, this reference, screenshots

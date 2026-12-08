@@ -65,11 +65,12 @@ Raspberry Pi nothing is needed: FANUC's Linux library for the Pi is included.
 
    Running `install.bat` again is always safe – for example after an update.
 
-The main folder now holds the five scripts you'll use:
+The main folder now holds the six scripts you'll use:
 
 | Script | What it does |
 |---|---|
 | `install.bat` | Installs or repairs the monitor on this PC. |
+| `demo.bat` | Shows the dashboard with simulated machines – to try it out. |
 | `start.bat` | Starts the monitor. Close its window to stop it. |
 | `doctor.bat` | Checks the installation and whether every machine answers. Changes nothing. |
 | `setup_pi.bat` | Installs the monitor on a Raspberry Pi (once). |
@@ -81,11 +82,8 @@ Everything else is in [`tools`](../tools/README.md) – you only need those when
 
 See what you'll get, before connecting anything:
 
-1. In the monitor's folder, click in the address bar of the Explorer window, type `cmd` and press Enter.
-2. In the black window type **`start.bat --demo`** and press Enter.
-3. Open **http://localhost:8080** in your browser.
-
-You see simulated machines with two days of history. Click around – the [User manual](MANUAL.md) explains
+Double-click **`demo.bat`**. After a few seconds the dashboard opens in your browser
+(http://localhost:8080), with simulated machines and two days of history. Click around – the [User manual](MANUAL.md) explains
 everything on the screen. Close the black window to stop the demo.
 
 ## 5. Start the monitor and set an admin password

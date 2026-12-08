@@ -14,6 +14,13 @@ Mapping to the normalized Sample (MTConnect standard names, any version 1.x/2.x)
   ToolNumber / ToolAssetId -> tool in the spindle; Block -> current block
   EmergencyStop  TRIGGERED -> alarm; Condition Fault / Warning entries -> read_alarms (display only)
 
+Tool life (first version, built from an Okuma OSP sample - not yet verified on a machine): when the agent
+offers CuttingTool assets (`GET /assets?type=CuttingTool`, e.g. Okuma's OkumaToolAssets), each tool with a life
+becomes a one-tool 'group' -T, like a HEIDENHAIN tool (see tool_life.py): ToolLife type MINUTES -> minutes
+(turned into parts with the tool's running time per part), PART_COUNT -> parts; CutterStatus EXPIRED (or BROKEN)
+-> used up. The tool number is ProgramToolNumber (Okuma gives the same toolId to different tools), else the
+serialNumber; it must match the ToolNumber of the tool in the spindle. Read when connecting and after every part.
+
 Machines with several paths/controllers (lathes with two turrets): `path = "path1"` picks the component whose
 name or id contains it; default = the first component that reports an Execution.
 """
@@ -123,6 +130,70 @@ def sample_from_rows(rows, path=None, part_sub=None) -> Sample:
                   extra={"execution": ex or None, "mode": md or None, "availability": avail})
 
 
+def _num(x):
+    try:
+        return float(str(x).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_cutting_tools(xml: bytes | str) -> list[dict]:
+    """CuttingTool assets -> [{num, life_type ('minutes'|'cycles'), life, used, expired, pot}] for every tool
+    with a usable life (any namespace / MTConnect 1.x-2.x). Tools without a number or without a life are left out."""
+    root = ET.fromstring(xml)
+    out = []
+    for ct in root.iter():
+        if _local(ct.tag) != "CuttingTool":
+            continue
+        kids = {}
+        statuses, lives = [], []
+        for el in ct.iter():
+            t = _local(el.tag)
+            if t == "Status":
+                statuses.append((el.text or "").strip().upper())
+            elif t == "ToolLife":
+                lives.append(el)
+            elif t in ("ProgramToolNumber", "ProgramToolGroup", "Location") and t not in kids:
+                kids[t] = (el.text or "").strip()
+        num = kids.get("ProgramToolNumber") or ct.get("serialNumber") or ""
+        if not num.isdigit() or int(num) <= 0:
+            continue
+        best = None
+        for tl in lives:
+            kind = {"MINUTES": "minutes", "PART_COUNT": "cycles"}.get((tl.get("type") or "").upper())
+            val, ini, lim = _num(tl.text), _num(tl.get("initial")), _num(tl.get("limit"))
+            if kind is None or val is None:
+                continue
+            ini, lim = ini or 0.0, lim or 0.0
+            if (tl.get("countDirection") or "DOWN").upper() == "UP":
+                life, used = lim - ini, val - ini              # counts up from initial to the limit
+            else:
+                life, used = ini - lim, ini - val              # counts down from initial (life left) to the limit
+            if life <= 0:
+                continue
+            best = best or (kind, life, used)
+        if best is None:
+            continue
+        kind, life, used = best
+        out.append({"num": int(num), "life_type": kind, "life": round(life, 1), "used": round(used, 1),
+                    "expired": any(x in ("EXPIRED", "BROKEN") for x in statuses) or used >= life,
+                    "pot": kids.get("Location")})
+    return out
+
+
+def tool_life_groups(tools: list[dict]) -> list[dict]:
+    """parse_cutting_tools() rows in the form the collector stores (one-tool group -T, like a HEIDENHAIN tool)."""
+    out = []
+    for t in tools:
+        st = 2 if t["expired"] else 1
+        g = {"grp": -t["num"], "count_type": t["life_type"], "life": t["life"], "count": max(t["used"], 0),
+             "ntool": 1, "nfree": 0 if t["expired"] else 1, "use_tool": 1, "tools": [{"num": t["num"], "status": st}]}
+        if t["life_type"] == "minutes":
+            g["tools"][0].update(time1=t["life"], time2=0.0)
+        out.append(g)
+    return out
+
+
 def _raw_peek(host, port, out, wait=4.0):
     """--probe only: is something listening that is NOT an HTTP agent? An MTConnect *adapter* speaks SHDR on a
     plain socket ('2026-11-13T08:00:00Z|execution|ACTIVE|...', answers '* PING' with '* PONG'). Read-only."""
@@ -196,6 +267,27 @@ class MTConnectDriver(Driver):
         except (urllib.error.URLError, OSError, ET.ParseError) as e:
             raise DriverError(f"MTConnect read failed: {e}") from e
         return sample_from_rows(self._rows, self.cfg.get("path"), self.cfg.get("part_count_subtype"))
+
+    # tool life from the agent's CuttingTool assets (when it offers them): read when connecting and after every
+    # part (collector), and again while a machine waits with a tool used up - a plain HTTP read, cheap
+    tool_life_after_every_cycle = True
+    tool_life_cheap = True
+
+    def read_tool_life(self, groups=None) -> list:
+        now = time.time()
+        if now < getattr(self, "_assets_retry", 0) or (groups is not None and now - getattr(self, "_assets_ts", 0) < 10):
+            return []
+        self._assets_ts = now
+        host = self.cfg["host"]
+        base = str(host).rstrip("/") if str(host).startswith("http") else f"http://{host}:{self.cfg.get('port', 5000)}"
+        try:
+            tools = parse_cutting_tools(self._get(f"{base}/assets?type=CuttingTool&count=1000"))
+        except (urllib.error.URLError, OSError, ET.ParseError):
+            tools = None
+        if not tools:                       # no tool assets on this agent: look again in 10 minutes
+            self._assets_retry = now + 600
+            return []
+        return tool_life_groups(tools)
 
     def read_alarms(self):
         rows = getattr(self, "_rows", None)
