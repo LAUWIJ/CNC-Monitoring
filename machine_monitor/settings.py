@@ -25,6 +25,7 @@ CONTROLS = [
     ("mtconnect", "MTConnect (agent or adapter)", 5000),
     ("dmgmdc", "DMG MORI MDC (OPC UA)", 4840),
     ("haas", "Haas", 5051),
+    ("bambu", "Bambu Lab (local MQTT)", 8883),
 ]
 TRANSFER_CONTROLS = ("fanuc", "siemens", "heidenhain")
 REAL = [c[0] for c in CONTROLS]
@@ -36,7 +37,8 @@ FIELDS = [
      "help_for": {"mtconnect": "An IP address, or a full URL such as http://192.168.1.14:5000. "
                                "Haas NGC: its built-in agent is on port 8082.",
                   "haas": "The control's IP address. Classic control (Setting 143 only): the serial to Ethernet "
-                          "converter's IP address."}},
+                          "converter's IP address.",
+                  "bambu": "Printer IP address on your local network (touchscreen: Settings > Network)."}},
     {"key": "protocol", "label": "Connection", "type": "select", "controls": ["haas"], "default": "mdc",
      "options": [["mdc", "Machine Data Collection (Setting 143) - port 5051"],
                  ["mtconnect", "MTConnect (NGC built-in agent) - port 8082"]],
@@ -49,6 +51,12 @@ FIELDS = [
      "help": "Which NC channel to read (default 1). Only for multi-channel machines."},
     {"key": "username", "label": "OPC UA user", "type": "text", "controls": ["siemens"]},
     {"key": "password", "label": "OPC UA password", "type": "password", "controls": ["siemens"]},
+    {"key": "serial", "label": "Serial number", "type": "text", "required": True, "controls": ["bambu"],
+     "help": "Printer serial number (touchscreen: Settings > Device)"},
+    {"key": "access_code", "label": "LAN access code", "type": "password", "controls": ["bambu"],
+     "help": "8-character LAN Access Code (touchscreen: Settings > Network)"},
+    {"key": "prepare_stages", "label": "Track pre-print stages as Warm-up", "type": "bool", "controls": ["bambu"], "default": True,
+     "help": "Count heating, homing, bed leveling and calibration before layer 1 as Warm-up (excluded from print cycle time)"},
     {"key": "security", "label": "Encryption", "type": "select", "controls": ["siemens"], "default": "",
      "options": [["", "None"], ["Basic256Sha256,SignAndEncrypt", "Basic256Sha256, sign + encrypt"]],
      "help": "With encryption, trust the monitor's certificate once on the control"},
@@ -68,9 +76,10 @@ FIELDS = [
      "help": "Empty = found automatically by \"Copy from control\". E.g. D17032"},
     {"key": "plc_messages", "label": "Read PLC messages", "type": "bool", "controls": ["heidenhain"], "default": True},
     {"key": "read_tool", "label": "Read the tool in the spindle", "type": "bool",
-     "controls": ["fanuc", "heidenhain", "siemens", "haas"], "default": True,
+     "controls": ["fanuc", "heidenhain", "siemens", "haas", "bambu"], "default": True,
      "help_for": {"heidenhain": "Off for a machine with an external tool manager (e.g. Soflex on a Hermle): reading "
-                                "the tool table can disturb it. Off = no tool, names or tool life."}},
+                                "the tool table can disturb it. Off = no tool, names or tool life.",
+                  "bambu": "Track the active AMS slot or external spool as the active tool."}},
     {"key": "device", "label": "Device name", "type": "text", "controls": ["mtconnect"],
      "help": "Only when the agent serves several devices"},
     {"key": "path", "label": "Path / turret", "type": "text", "controls": ["mtconnect"],
@@ -96,7 +105,7 @@ FIELDS = [
      "help": "Comma-separated, e.g. 9000, WARMUP.H. While one runs in automatic mode the machine shows "
              "Warm-up: no part, no cycle, not counted as machining time."},
 ]
-SECRET = {"password"}
+SECRET = {"password", "access_code"}
 ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,32}$")
 _RX_CHARS = set("\\()[]{}|*+?^$")
 
@@ -419,8 +428,24 @@ class SettingsService:
                 if s.part_count is not None:
                     lines.append(f"Part counter: {s.part_count}")
                 if getattr(s, "tool", None):
-                    lines.append(f"Tool: {s.tool}")
-                res["ok"] = bool(s.online)
+                    lines.append(f"Tool: {s.tool_name or s.tool}")
+                ex = s.extra or {}
+                details = []
+                if ex.get("stage"):
+                    details.append(str(ex["stage"]))
+                if ex.get("layer"):
+                    details.append(f"layer {ex['layer']}")
+                if ex.get("progress") is not None:
+                    details.append(f"{ex['progress']}%")
+                if ex.get("nozzle_temp") is not None:
+                    details.append(f"nozzle {ex['nozzle_temp']}°C")
+                if ex.get("bed_temp") is not None:
+                    details.append(f"bed {ex['bed_temp']}°C")
+                if details:
+                    lines.append("Status: " + " · ".join(details))
+                if ex.get("note"):
+                    lines.append(str(ex["note"]))
+                res["ok"] = bool(s.online and not ex.get("no_report"))
             except Exception as e:
                 lines.append(f"Failed: {type(e).__name__}: {e}")
                 hint = haas_port_hint(m)

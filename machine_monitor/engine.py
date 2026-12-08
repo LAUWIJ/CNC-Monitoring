@@ -182,6 +182,8 @@ class CycleEngine:
             return MachineState.WAIT_ROBOT if s.wait_reason == "robot" else MachineState.WAITING
         if s.alarm or s.exec_state == ExecState.ALARM:
             return MachineState.ALARM
+        if s.exec_state == ExecState.WARMUP:
+            return MachineState.WARMUP
         if s.exec_state == ExecState.PAUSED:
             return MachineState.PAUSED
         return MachineState.IDLE

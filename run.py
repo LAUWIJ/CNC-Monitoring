@@ -322,10 +322,12 @@ def main():
     ap.add_argument("--json", action="store_true", help="with --doctor: print the result as JSON")
     ap.add_argument("--no-connect", action="store_true", help="with --doctor: don't try to reach the machines")
     ap.add_argument("--add-machine", metavar="ID", help="add a machine to config.toml (with --control and --host)")
-    ap.add_argument("--control", choices=["fanuc", "siemens", "heidenhain", "mtconnect", "dmgmdc", "haas"], help="with --add-machine (and --probe)")
+    ap.add_argument("--control", choices=["fanuc", "siemens", "heidenhain", "mtconnect", "dmgmdc", "haas", "bambu"], help="with --add-machine (and --probe)")
     ap.add_argument("--host", help="with --add-machine: IP address (MTConnect: also a full URL)")
     ap.add_argument("--port", type=int, help="with --add-machine: only if not the control's usual port")
     ap.add_argument("--name", help="with --add-machine: name shown on the dashboard (default: the ID)")
+    ap.add_argument("--serial", help="Bambu Lab: printer serial number (with --add-machine or --probe)")
+    ap.add_argument("--access-code", dest="access_code", help="Bambu Lab: LAN access code (with --add-machine or --probe)")
     ap.add_argument("--set-admin-password", action="store_true",
                     help="set a new password for the dashboard's Settings page (also when it was forgotten)")
     ap.add_argument("--clear-alarms", metavar="MACHINE_ID",
@@ -366,6 +368,10 @@ def main():
         from machine_monitor.settings import SettingsService
         logging.getLogger().handlers = [fh]
         vals = {"name": args.name or args.add_machine, "host": args.host, "port": args.port or ""}
+        if args.serial:
+            vals["serial"] = args.serial
+        if args.access_code:
+            vals["access_code"] = args.access_code
         try:
             SettingsService(args.config, os.path.join(HERE, "data"), None).save(
                 {"id": args.add_machine, "new": True, "control": args.control, "values": vals})
@@ -442,6 +448,10 @@ def main():
                  "host": args.probe}
             if args.port:
                 m["port"] = args.port
+            if args.serial:
+                m["serial"] = args.serial
+            if args.access_code:
+                m["access_code"] = args.access_code
             logging.info("probing %s on %s (not in config) ...", control, args.probe)
         else:
             logging.info("probing %s (%s, %s) ...", m["id"], m.get("name"), m.get("control"))

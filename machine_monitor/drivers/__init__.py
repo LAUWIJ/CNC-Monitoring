@@ -28,6 +28,9 @@ def make_driver(cfg: dict) -> Driver:
     if control in ("mtconnect", "mtc"):
         from .mtconnect import MTConnectDriver
         return MTConnectDriver(cfg)
+    if control in ("bambu", "bambulab"):
+        from .bambu_mqtt import BambuMqttDriver
+        return BambuMqttDriver(cfg)
     if control in ("simulator", "sim"):
         from .simulator import SimulatedDriver
         return SimulatedDriver(cfg)
