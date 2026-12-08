@@ -122,3 +122,27 @@ def test_no_control_gives_clear_error():
     s.close()
     with pytest.raises(Exception, match="Setting 143"):
         drv(port).connect()
+
+
+def test_haas_connection_choice_picks_the_driver():
+    from machine_monitor.drivers import make_driver
+    from machine_monitor.drivers.haas_mdc import HaasMdcDriver
+    from machine_monitor.drivers.mtconnect import MTConnectDriver
+    base = {"id": "h1", "control": "haas", "host": "192.168.1.50"}
+    assert isinstance(make_driver(base), HaasMdcDriver)
+    assert isinstance(make_driver({**base, "protocol": "mdc", "port": 5051}), HaasMdcDriver)
+    d = make_driver({**base, "protocol": "mtconnect"})
+    assert isinstance(d, MTConnectDriver) and d.cfg["port"] == 8082
+    assert make_driver({**base, "protocol": "mtconnect", "port": 8083}).cfg["port"] == 8083
+
+
+def test_haas_port_of_the_other_connection_is_explained():
+    from machine_monitor.doctor import _target
+    from machine_monitor.settings import haas_port_hint
+    m = {"control": "haas", "host": "192.168.1.50"}
+    assert "MTConnect" in haas_port_hint({**m, "port": 8082})
+    assert haas_port_hint({**m, "port": 5051}) == "" and haas_port_hint(m) == ""
+    assert "8082" in haas_port_hint({**m, "protocol": "mtconnect", "port": 5051})
+    assert haas_port_hint({**m, "protocol": "mtconnect"}) == ""
+    assert _target(m) == ("192.168.1.50", 5051)
+    assert _target({**m, "protocol": "mtconnect"}) == ("192.168.1.50", 8082)

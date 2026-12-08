@@ -24,7 +24,7 @@ CONTROLS = [
     ("heidenhain", "HEIDENHAIN TNC (LSV2)", 19000),
     ("mtconnect", "MTConnect (agent or adapter)", 5000),
     ("dmgmdc", "DMG MORI MDC (OPC UA)", 4840),
-    ("haas", "Haas (Machine Data Collection, Setting 143)", 5051),
+    ("haas", "Haas", 5051),
 ]
 TRANSFER_CONTROLS = ("fanuc", "siemens", "heidenhain")
 REAL = [c[0] for c in CONTROLS]
@@ -35,9 +35,15 @@ FIELDS = [
     {"key": "host", "label": "IP address / host", "type": "text", "required": True, "controls": REAL,
      "help_for": {"mtconnect": "An IP address, or a full URL such as http://192.168.1.14:5000. "
                                "Haas NGC: its built-in agent is on port 8082.",
-                  "haas": "Port = Setting 143 on the control (e.g. 5051). Classic control: the serial to "
-                          "Ethernet converter's IP and port."}},
-    {"key": "port", "label": "Port", "type": "int", "controls": REAL, "help": "Empty = the control's usual port"},
+                  "haas": "The control's IP address. Classic control (Setting 143 only): the serial to Ethernet "
+                          "converter's IP address."}},
+    {"key": "protocol", "label": "Connection", "type": "select", "controls": ["haas"], "default": "mdc",
+     "options": [["mdc", "Machine Data Collection (Setting 143) - port 5051"],
+                 ["mtconnect", "MTConnect (NGC built-in agent) - port 8082"]],
+     "help": "Setting 143: part counter from M30, works on every Haas. MTConnect: also alarm texts and the program "
+             "name while running, NGC only. Leave the port empty unless Setting 143 has another port."},
+    {"key": "port", "label": "Port", "type": "int", "controls": REAL, "help": "Empty = the control's usual port",
+     "help_for": {"haas": "Empty = 5051 (Setting 143) or 8082 (MTConnect), whichever connection is chosen"}},
     {"key": "enabled", "label": "Monitor this machine", "type": "bool", "default": True},
     {"key": "channel", "label": "NC channel", "type": "int", "controls": ["dmgmdc"], "default": 1,
      "help": "Which NC channel to read (default 1). Only for multi-channel machines."},
@@ -417,6 +423,9 @@ class SettingsService:
                 res["ok"] = bool(s.online)
             except Exception as e:
                 lines.append(f"Failed: {type(e).__name__}: {e}")
+                hint = haas_port_hint(m)
+                if hint:
+                    lines.append(hint)
             finally:
                 try:
                     if d is not None:
@@ -434,3 +443,21 @@ class SettingsService:
         finally:
             self.test_lock.release()
         return {"ok": res["ok"], "lines": list(res["lines"])}
+
+
+def haas_port_hint(m: dict) -> str:
+    """A Haas set up with the port of the other connection: say so (2026-12-08, a tester typed 8082 - the
+    MTConnect agent - while the connection was Setting 143)."""
+    if str(m.get("control", "")).lower() != "haas":
+        return ""
+    try:
+        port = int(m.get("port") or 0)
+    except (TypeError, ValueError):
+        return ""
+    mtc = str(m.get("protocol") or "mdc").lower() == "mtconnect"
+    if not mtc and (port == 8082 or 9090 <= port <= 9999):
+        return (f"Port {port} is not the Setting 143 port: 8082 is the Haas MTConnect agent (choose Connection: "
+                "MTConnect), 9090-9999 are used by the control. Leave the port empty for 5051.")
+    if mtc and port and port != 8082:
+        return f"The Haas MTConnect agent is on port 8082 - leave the port empty (port {port} is set)."
+    return ""

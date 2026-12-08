@@ -112,7 +112,7 @@ stays on your own Raspberry Pi or PC, and every browser in the building can show
 | **SIEMENS SINUMERIK** 840D sl, ONE, 828D | OPC UA | The OPC UA option and a user for it | ✅ in daily use |
 | **HEIDENHAIN** TNC 530, 620, 640, TNC7 | LSV2 | The DNC option (#18) | ✅ in daily use |
 | **DMG MORI** with IoTconnector / CELOS | MDC (OPC UA) | The Machine Data Connector | ✅ in daily use |
-| **Haas** NGC and classic | MTConnect or Machine Data Collection | MTConnect on, or Setting 143 | 🧪 looking for testers |
+| **Haas** NGC and classic | Machine Data Collection or MTConnect | Setting 143, or MTConnect on | ✅ Setting 143 connects on a real NGC (part counting in test) · 🧪 MTConnect: looking for testers |
 | **MTConnect** (Okuma, Mazak, …) | MTConnect agent | An MTConnect agent | 🧪 experimental |
 
 Details per control: [Technical reference](docs/TECHNICAL.md#per-control).
