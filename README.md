@@ -114,7 +114,7 @@ stays on your own Raspberry Pi or PC, and every browser in the building can show
 | **DMG MORI** with IoTconnector / CELOS | MDC (OPC UA) | The Machine Data Connector | ✅ in daily use |
 | **Haas** NGC and classic | Machine Data Collection or MTConnect | Setting 143, or MTConnect on | ✅ Setting 143 connects on a real NGC (part counting in test) · 🧪 MTConnect: looking for testers |
 | **MTConnect** (Okuma, Mazak, …) | MTConnect agent | An MTConnect agent | 🧪 experimental |
-| **Bambu Lab** X1C, P1S/P1P, A1 | Local MQTT over TLS (port 8883) | IP, Serial Number & LAN Access Code *(read-only; works without LAN-Only mode)* | ✅ verified on X1C |
+| **Bambu Lab** X1C, P1S/P1P, A1 | Local MQTT over TLS (port 8883) | IP, Serial Number & LAN Access Code *(read-only; works without LAN-Only mode)* | ✅ verified on X1C · 🧪 P1S/P1P, A1 untested |
 
 Details per control: [Technical reference](docs/TECHNICAL.md#per-control).
 

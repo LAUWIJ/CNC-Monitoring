@@ -272,9 +272,11 @@ class TestBambuCodecAndParsing(unittest.TestCase):
         })
         self.assertEqual(len(alarms), 3)
         self.assertEqual(alarms[0]["code"], "HMS_0C00-0100-0001-0004")
-        self.assertIn("Micro Lidar", alarms[0]["text"])
+        # no description table is shipped (Bambu's text): the code with a generic text
+        self.assertEqual(alarms[0], {"code": "HMS_0C00-0100-0001-0004", "text": "Bambu HMS alert"})
         self.assertEqual(alarms[1], {"code": "HMS_0999-9999-0001-9999", "text": "Bambu HMS alert"})
-        self.assertEqual(alarms[2], {"code": "0300-400C", "text": "The task was canceled."})
+        self.assertEqual(alarms[2]["code"], "0300-400C")
+        self.assertIn("0300-400C", alarms[2]["text"])
         self.assertEqual(alarms_from_state({"hms": [], "print_error": 0}), [])
 
 

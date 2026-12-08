@@ -109,7 +109,11 @@ _HMS_DB: Optional[dict] = None
 
 
 def _hms_db() -> dict:
-    """Load the bundled offline Bambu HMS + print_error description table once."""
+    """Load an optional local Bambu HMS + print_error description table once.
+
+    The table is NOT shipped: the descriptions are Bambu's text (on their site, and in Bambu Studio's AGPL-3.0
+    repository under resources/hms), which this Apache-2.0 project can't redistribute. Without the file an alert
+    shows its code (HMS_XXXX-XXXX-XXXX-XXXX) with a generic text."""
     global _HMS_DB
     if _HMS_DB is None:
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bambu_hms.json.gz")
