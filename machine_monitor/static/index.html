@@ -1572,14 +1572,22 @@ function renderCycles(rows) {
 }
 
 // ---------------------------------------------------------- trend chart
+let trendGen = 0;
 async function loadTrend() {
-  if (!selProgram) return;
+  const gen = ++trendGen;
+  if (!selProgram) {
+    $("#trendTitle").textContent = "Cycle time trend";
+    $("#trendHint").textContent = "Select a program";
+    $("#trendChart").innerHTML = `<p class="hint">No completed cycles in this period</p>`;
+    return;
+  }
   const [mid, prog] = selProgram.split("|");
   const params = trendAll
     ? new URLSearchParams({ from: 0, to: nowS() + 60, machine: mid, program: prog, limit: 1000 }).toString()
     : qs({ machine: mid, program: prog, limit: 400 });
   const rows = (await fetch(`/api/cycles?${params}`).then((r) => r.json()))
     .filter((c) => c.result === "COMPLETED").reverse();
+  if (gen !== trendGen) return;
   $("#trendTitle").textContent = `Cycle time trend · ${prog}`;
   $("#trendHint").textContent = `${mname(mid)} · ${rows.length} completed cycles${trendAll ? " · all history" : ""}`;
   const host = $("#trendChart");
