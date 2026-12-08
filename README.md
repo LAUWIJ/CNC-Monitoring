@@ -10,7 +10,7 @@
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
   <img alt="Runs on Windows and Raspberry Pi" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20Raspberry%20Pi-555">
-  <img alt="FANUC, SINUMERIK, HEIDENHAIN, MTConnect, Bambu Lab" src="https://img.shields.io/badge/controls-FANUC%20%C2%B7%20SINUMERIK%20%C2%B7%20HEIDENHAIN%20%C2%B7%20MTConnect%20%C2%B7%20Bambu%20Lab-0ca30c">
+  <img alt="FANUC, SINUMERIK, HEIDENHAIN, Haas, MTConnect, DMG MORI, Bambu Lab" src="https://img.shields.io/badge/controls-FANUC%20%C2%B7%20SINUMERIK%20%C2%B7%20HEIDENHAIN%20%C2%B7%20Haas%20%C2%B7%20MTConnect%20%C2%B7%20DMG%20MORI%20%C2%B7%20Bambu%20Lab-0ca30c">
 </p>
 
 <p align="center">
@@ -114,7 +114,7 @@ stays on your own Raspberry Pi or PC, and every browser in the building can show
 | **DMG MORI** with IoTconnector / CELOS | MDC (OPC UA) | The Machine Data Connector | ✅ in daily use |
 | **Haas** NGC and classic | Machine Data Collection or MTConnect | Setting 143, or MTConnect on | ✅ Setting 143 connects on a real NGC (part counting in test) · 🧪 MTConnect: looking for testers |
 | **MTConnect** (Okuma, Mazak, …) | MTConnect agent | An MTConnect agent | 🧪 experimental |
-| **Bambu Lab** X1C, P1S/P1P, A1 | Local MQTT over TLS (port 8883) | IP, Serial Number & LAN Access Code *(read-only; works without LAN-Only mode)* | ✅ verified on X1C · 🧪 P1S/P1P, A1 untested |
+| **Bambu Lab** X1C, H2D, P1S/P1P, A1 | Local MQTT over TLS (port 8883) | IP, Serial Number & LAN Access Code *(read-only; works without LAN-Only mode)* | ✅ verified on X1C and H2D · 🧪 P1S/P1P, A1 untested |
 
 Details per control: [Technical reference](docs/TECHNICAL.md#per-control).
 

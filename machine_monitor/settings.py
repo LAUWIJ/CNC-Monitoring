@@ -38,7 +38,7 @@ FIELDS = [
                                "Haas NGC: its built-in agent is on port 8082.",
                   "haas": "The control's IP address. Classic control (Setting 143 only): the serial to Ethernet "
                           "converter's IP address.",
-                  "bambu": "Printer IP address on your local network (touchscreen: Settings > Network)."}},
+                  "bambu": "Printer IP address on your local network (shown on the printer's network / WLAN screen)."}},
     {"key": "protocol", "label": "Connection", "type": "select", "controls": ["haas"], "default": "mdc",
      "options": [["mdc", "Machine Data Collection (Setting 143) - port 5051"],
                  ["mtconnect", "MTConnect (NGC built-in agent) - port 8082"]],
@@ -54,7 +54,7 @@ FIELDS = [
     {"key": "serial", "label": "Serial number", "type": "text", "required": True, "controls": ["bambu"],
      "help": "Printer serial number (touchscreen: Settings > Device)"},
     {"key": "access_code", "label": "LAN access code", "type": "password", "controls": ["bambu"],
-     "help": "8-character LAN Access Code (touchscreen: Settings > Network)"},
+     "help": "8-character LAN Access Code on the printer's touchscreen (X1/H2: Settings > LAN Mode (or Network), P1: Settings > WLAN, A1: Settings > LAN Only Mode - open it to read the code, LAN Only can stay off)"},
     {"key": "prepare_stages", "label": "Track pre-print stages as Warm-up", "type": "bool", "controls": ["bambu"], "default": True,
      "help": "Count heating, homing, bed leveling and calibration before layer 1 as Warm-up (excluded from print cycle time)"},
     {"key": "security", "label": "Encryption", "type": "select", "controls": ["siemens"], "default": "",
