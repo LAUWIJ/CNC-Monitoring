@@ -79,7 +79,7 @@ add a test with the observed pattern first.
 | `machine_monitor/store.py` | SQLite: `machines`, `state_segments`, `cycles` (auto-migrates new columns). Live status in memory, persisted once a minute (SD card friendly) |
 | `machine_monitor/web.py` | HTTP server + JSON API (`/api/overview`, `/timeline`, `/cycles`, `/programs`, `/search`, `/cycles.csv`) |
 | `machine_monitor/static/index.html` | the whole dashboard: vanilla JS + SVG, no external libraries |
-| `machine_monitor/drivers/*.py` | `siemens_opcua.py`, `heidenhain_lsv2.py`, `fanuc_focas.py` (ctypes), `dmg_mdc.py`, `haas_mdc.py`, `mtconnect.py`, `bambu_mqtt.py` (stdlib TLS MQTT 3.1.1), `simulator.py` |
+| `machine_monitor/drivers/*.py` | `siemens_opcua.py`, `heidenhain_lsv2.py`, `fanuc_focas.py` (ctypes), `dmg_mdc.py`, `haas_mdc.py`, `haas_mtconnect.py`, `mtconnect.py`, `bambu_mqtt.py` (stdlib TLS MQTT 3.1.1), `simulator.py` |
 | `config.example.toml` | all options with comments; copy to `config.toml` |
 | `config.demo.toml` | 4 simulated machines for `--demo` |
 | `start.bat`, `tools\probe.bat` | Windows run / test one machine |
@@ -563,8 +563,8 @@ add a test with the observed pattern first.
   integration, fake MQTT broker with QoS 0/1 & PUBACK, Settings secret masking, `--doctor`).
 
 ## 5k. Haas support (2026-12-01, prepared - no Haas in the shop, not verified on a real machine)
-- Two routes. NGC: built-in MTConnect agent on port 8082 -> existing `mtconnect` driver (8082 is in its probe
-  ports). Gives alarm texts (Conditions). This is the first choice.
+- Two routes. NGC: built-in MTConnect agent on port 8082 -> since 2026-12-10 `haas_mtconnect.py` (see 5k2).
+  Gives alarm texts. This is the first choice.
 - New driver `drivers/haas_mdc.py`, `control = "haas"`: Machine Data Collection Q-commands over TCP, port =
   Setting 143 (Haas uses 5051 in its docs; 8082 and 9090-9999 are taken by the control). Per poll: ?Q500
   (PROGRAM, O01234, IDLE, PARTS, 380 - only STATUS, BUSY while a program runs: the program is then kept from the
@@ -583,6 +583,30 @@ add a test with the observed pattern first.
 - completion_counter = True: the M30 counter (PARTS) decides completed vs aborted. No alarm texts (read_alarms
   None). Never sends E-commands (they write macro variables).
 - Tests: tests/test_haas.py with a fake control (NGC and classic framing).
+
+### 5k2. Haas tested on a real NGC (2026-12-10, VF-3SS, NGC 100.22, MTConnect agent 1.2)
+An outside tester worked through docs/HAAS_TEST_PLAN.md at the control while `tools/haas_record.py` logged
+both connections and fed each into a CycleEngine. The plan has every test and the raw findings; in short:
+- **Setting 143 bugs fixed**: Q500 answers `STATUS BUSY` (one field, no comma) while running - it was read as
+  no status = IDLE, so no cycle ever opened. Handle jog is `MDI_JOG` (was MDI). M00/M01/#3006 stay BUSY: now
+  PAUSED when macro #3023 (present part timer) stands still for 2 s. A Reset with Single Block on leaves Q500
+  on `SINGLE BLOCK STOP`: macro #3024 (last cycle time, changes at M30 and Reset) marks it as ended. Q500 names
+  the selected program only for O-number file names; #4115 (last O) is the running program -> current_program.
+- **Setting 143 limits** (no fix possible): no alarm number/text (all Q-commands and #1000-#9999 checked, also
+  #3000/#3006 - write-only); one client at a time (two connections get each other's answers); after a network
+  drop the control may stop answering until Setting 143 is set to 0 and back (connect() says so); asking for
+  #5031-#5036 or most of #6000-#6249 makes the control close the connection.
+- **MTConnect**: new `drivers/haas_mtconnect.py` (HaasMTConnectDriver, make_driver for haas + protocol
+  mtconnect). The agent reports `STOPPED` after M30/Reset/E-stop/power-on (never READY) -> IDLE; no PartCount
+  -> Message `M30Counter1`; no ToolNumber -> Message `Pocket` (one entry per tool, 0 = in the spindle); alarms
+  as nested XML in Message `ActiveAlarms` (<Alarm alarmNumber>text) -> read_alarms; M00/M01 stay ACTIVE but
+  `ThisCycle` (whole seconds) stops -> PAUSED after 2.5 s; `AddressCodes` field 15 = running O number.
+  Recommended route on an NGC. Tests: tests/test_haas_mtconnect.py.
+- Power-up homing: MTConnect reports ACTIVE in AUTOMATIC, with AddressCodes' O = O00000 and ThisCycle not
+  counting -> reported as MANUAL (setup, no part) until ThisCycle counts. Setting 143 reports STARTUP_MODE
+  (manual) during it. Q104 also has MEM_JOG / MDI_JOG (handle jog) -> MANUAL. Port 9998: open, silent until asked; not tried. Possible follow-ups: N number (#4114 /
+  AddressCodes field 14) as current block for block wait rules; tool life from #5401-#5900 (Setting 143);
+  a "waiting for operator" marker variable set by the NC program and read with Q600.
 
 ## 5j. External tool managers: Soflex on older Hermles (2026-11-30, report from another shop)
 - An outside user (two older Hermles, extra tool magazine run by Soflex) got a critical communication error

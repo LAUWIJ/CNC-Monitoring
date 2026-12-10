@@ -42,8 +42,11 @@ FIELDS = [
     {"key": "protocol", "label": "Connection", "type": "select", "controls": ["haas"], "default": "mdc",
      "options": [["mdc", "Machine Data Collection (Setting 143) - port 5051"],
                  ["mtconnect", "MTConnect (NGC built-in agent) - port 8082"]],
-     "help": "Setting 143: part counter from M30, works on every Haas. MTConnect: also alarm texts and the program "
-             "name while running, NGC only. Leave the port empty unless Setting 143 has another port."},
+     "help": "NGC: choose MTConnect (Settings > Network > MTConnect on) - state, part counter, program, tool and "
+             "alarm texts, and it survives network drops. Setting 143: the classic control too, but no alarm "
+             "texts, only one program may connect to it at a time, and after a network drop it can stop "
+             "answering until Setting 143 is set to 0 and back. Leave the port empty unless Setting 143 has "
+             "another port."},
     {"key": "port", "label": "Port", "type": "int", "controls": REAL, "help": "Empty = the control's usual port",
      "help_for": {"haas": "Empty = 5051 (Setting 143) or 8082 (MTConnect), whichever connection is chosen"}},
     {"key": "enabled", "label": "Monitor this machine", "type": "bool", "default": True},

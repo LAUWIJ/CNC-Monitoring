@@ -61,10 +61,15 @@ def test_parsers():
     assert parse_answer(b"\x02MODE, (MEM)") == ["MODE", "(MEM)"]
     assert parse_answer(b">") is None
     assert parse_q500(["STATUS", "BUSY"]) == {"status": "BUSY"}
+    assert parse_q500(["STATUS BUSY"]) == {"status": "BUSY"}          # NGC 100.22: one field, no comma
     assert parse_q500(["PROGRAM", "MDI", "IDLE", "PARTS", "380"]) == {"program": "MDI", "status": "IDLE", "parts": 380}
+    assert parse_q500(["PROGRAM", "", "IDLE", "PARTS", "380"]) == {"program": "", "status": "IDLE", "parts": 380}
     assert map_status("BUSY") == ExecState.RUNNING and map_status("IDLE") == ExecState.IDLE
     assert map_status("ALARM ON") == ExecState.ALARM and map_status("FEED HOLD") == ExecState.PAUSED
+    assert map_status("DOOR HOLD") == ExecState.PAUSED and map_status("SINGLE BLOCK STOP") == ExecState.PAUSED
     assert map_mode("(MEM)") == Mode.AUTO and map_mode("MDI") == Mode.MDI and map_mode("JOG") == Mode.MANUAL
+    assert map_mode("MDI_JOG") == Mode.MANUAL and map_mode("MEM_JOG") == Mode.MANUAL   # handle jog on the NGC
+    assert map_mode("STARTUP_MODE") == Mode.MANUAL and map_mode("ZERO") == Mode.MANUAL
     assert map_mode("") == Mode.UNKNOWN
 
 
@@ -124,15 +129,151 @@ def test_no_control_gives_clear_error():
         drv(port).connect()
 
 
+def test_control_that_accepts_but_never_answers():
+    """NGC after a network drop: the port accepts connections, nothing answers - not even Q100."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+    try:
+        with pytest.raises(Exception, match="Setting 143 to 0"):
+            drv(srv.getsockname()[1], timeout_s=0.5, q_prefix="?").connect()
+    finally:
+        srv.close()
+
+
+# What a VF-3SS with NGC 100.22 answered (2026-12-10), program names made generic
+NGC_MACROS = {**BASE, "Q600 3023": "MACRO, 0.0", "Q600 3024": "MACRO, 30.0", "Q600 4115": "MACRO, 1234.0"}
+
+
+@pytest.fixture
+def ngc_macros(monkeypatch):
+    import machine_monitor.drivers.haas_mdc as mdc
+    clock = {"t": 1_000_000.0}
+    monkeypatch.setattr(mdc.time, "time", lambda: clock["t"])
+    f = FakeHaas(NGC_MACROS)
+    yield f, clock
+    f.close()
+
+
+def test_status_busy_without_comma_is_running(ngc_macros):
+    f, clock = ngc_macros
+    d = drv(f.port)
+    d.connect()
+    f.answers["Q500"] = "STATUS BUSY"
+    f.answers["Q600 3023"] = "MACRO, 1.5"
+    s = d.read()
+    assert s.exec_state == ExecState.RUNNING and s.mode == Mode.AUTO
+    d.close()
+
+
+def test_m00_stop_from_the_part_timer(ngc_macros):
+    """M00 / M01 / #3006: Q500 stays STATUS BUSY, but the present part timer #3023 stops counting."""
+    f, clock = ngc_macros
+    d = drv(f.port)
+    d.connect()
+    f.answers["Q500"] = "STATUS BUSY"
+    for t in (1.0, 2.0, 3.0):                       # counting: running
+        f.answers["Q600 3023"] = f"MACRO, {t}"
+        clock["t"] += 1
+        assert d.read().exec_state == ExecState.RUNNING
+    clock["t"] += 1
+    assert d.read().exec_state == ExecState.RUNNING     # 1 s without change: not yet
+    clock["t"] += 1.5
+    s = d.read()
+    assert s.exec_state == ExecState.PAUSED and "M00" in s.extra["stop"]
+    f.answers["Q600 3023"] = "MACRO, 3.4"                # Cycle Start: counting again
+    clock["t"] += 1
+    assert d.read().exec_state == ExecState.RUNNING
+    f.answers["Q500"] = "PROGRAM, O01234, FEED HOLD, PARTS, 380"
+    clock["t"] += 5
+    assert d.read().exec_state == ExecState.PAUSED       # feed hold: from the status word
+    d.close()
+
+
+def test_program_names_from_q500_and_macro_4115(ngc_macros):
+    f, clock = ngc_macros
+    d = drv(f.port)
+    d.connect()
+    f.answers["Q500"] = "PROGRAM, , IDLE, PARTS, 380"     # file name not an O number: Q500 has no name
+    s = d.read()
+    assert s.main_program is None and s.current_program is None   # idle: #4115 is the LAST program, not used
+    f.answers["Q500"] = "STATUS BUSY"
+    f.answers["Q600 3023"] = "MACRO, 1.0"
+    f.answers["Q600 4115"] = "MACRO, 1234.0"
+    s = d.read()
+    assert s.main_program is None and s.current_program == "O01234"
+    f.answers["Q600 4115"] = "MACRO, 9000.0"             # M98 sub-program
+    f.answers["Q600 3023"] = "MACRO, 2.0"
+    assert d.read().current_program == "O09000"
+    f.answers["Q500"] = "PROGRAM, O01234, IDLE, PARTS, 381"   # O-number file name: Q500 names it
+    assert d.read().main_program == "O01234"
+    f.answers["Q104"] = "MODE, MDI"                       # MDI keeps the O number of the last program
+    f.answers["Q500"] = "STATUS BUSY"
+    f.answers["Q600 3023"] = "MACRO, 0.5"
+    s = d.read()
+    assert s.mode == Mode.MDI and s.current_program == "O01234"   # the kept main program, not #4115
+    d.close()
+
+
+def test_reset_in_single_block_is_idle(ngc_macros):
+    """Reset with Single Block on leaves Q500 on SINGLE BLOCK STOP; the last cycle time (#3024) changes."""
+    f, clock = ngc_macros
+    d = drv(f.port)
+    d.connect()
+    f.answers["Q500"] = "PROGRAM, , SINGLE BLOCK STOP, PARTS, 380"
+    f.answers["Q600 3023"] = "MACRO, 0.04"
+    assert d.read().exec_state == ExecState.PAUSED       # between blocks
+    f.answers["Q500"] = "STATUS BUSY"
+    f.answers["Q600 3023"] = "MACRO, 1.5"
+    assert d.read().exec_state == ExecState.RUNNING
+    f.answers["Q500"] = "PROGRAM, , SINGLE BLOCK STOP, PARTS, 380"   # Reset
+    f.answers["Q600 3024"] = "MACRO, 2.0"
+    f.answers["Q600 3023"] = "MACRO, 2.7"
+    s = d.read()
+    assert s.exec_state == ExecState.IDLE and "single block" in s.extra["stop"]
+    clock["t"] += 30
+    assert d.read().exec_state == ExecState.IDLE         # still the same left-over status word
+    f.answers["Q600 3023"] = "MACRO, 0.05"               # started again in single block: a real stop
+    assert d.read().exec_state == ExecState.PAUSED
+    d.close()
+
+
+def test_cycle_completed_at_m30_and_aborted_at_reset(ngc_macros):
+    """The bug from the first test on a real NGC: STATUS BUSY was read as IDLE, so no part was ever seen."""
+    from machine_monitor.engine import Cycle, CycleEngine
+    f, clock = ngc_macros
+    d = drv(f.port)
+    d.connect()
+    eng = CycleEngine("h1", has_completion_signal=d.completion_counter)
+    events = []
+
+    def run(seconds, **answers):
+        f.answers.update(answers)
+        for _ in range(seconds):
+            clock["t"] += 1
+            t = float(f.answers["Q600 3023"].split(",")[1]) + 1
+            f.answers["Q600 3023"] = f"MACRO, {t}"
+            events.extend(e for e in eng.update(d.read()) if isinstance(e, Cycle))
+
+    run(5, Q500="PROGRAM, O01234, IDLE, PARTS, 380")
+    run(30, Q500="STATUS BUSY")
+    run(10, Q500="PROGRAM, O01234, IDLE, PARTS, 381", Q402="M30 #1, 381", **{"Q600 3024": "MACRO, 30.0"})
+    run(20, Q500="STATUS BUSY")
+    run(10, Q500="PROGRAM, O01234, IDLE, PARTS, 381", **{"Q600 3024": "MACRO, 20.0"})    # Reset, no count
+    assert [(c.result, c.end_reason, c.program, c.parts) for c in events] == [
+        ("COMPLETED", "PART_COUNTER", "O01234", 1), ("ABORTED", "RESET", "O01234", 0)]
+    d.close()
+
+
 def test_haas_connection_choice_picks_the_driver():
     from machine_monitor.drivers import make_driver
     from machine_monitor.drivers.haas_mdc import HaasMdcDriver
-    from machine_monitor.drivers.mtconnect import MTConnectDriver
+    from machine_monitor.drivers.haas_mtconnect import HaasMTConnectDriver
     base = {"id": "h1", "control": "haas", "host": "192.168.1.50"}
     assert isinstance(make_driver(base), HaasMdcDriver)
     assert isinstance(make_driver({**base, "protocol": "mdc", "port": 5051}), HaasMdcDriver)
     d = make_driver({**base, "protocol": "mtconnect"})
-    assert isinstance(d, MTConnectDriver) and d.cfg["port"] == 8082
+    assert isinstance(d, HaasMTConnectDriver) and d.cfg["port"] == 8082 and d.completion_counter
     assert make_driver({**base, "protocol": "mtconnect", "port": 8083}).cfg["port"] == 8083
 
 

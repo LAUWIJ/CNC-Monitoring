@@ -20,9 +20,9 @@ def make_driver(cfg: dict) -> Driver:
         return DmgMdcDriver(cfg)
     if control in ("haas", "haasmdc"):
         if str(cfg.get("protocol") or "mdc").lower() == "mtconnect":
-            # Haas NGC built-in MTConnect agent (port 8082): the MTConnect driver
-            from .mtconnect import MTConnectDriver
-            return MTConnectDriver({**cfg, "port": cfg.get("port") or HAAS_MTCONNECT_PORT})
+            # Haas NGC built-in MTConnect agent (port 8082): the MTConnect driver with the Haas differences
+            from .haas_mtconnect import HaasMTConnectDriver
+            return HaasMTConnectDriver({**cfg, "port": cfg.get("port") or HAAS_MTCONNECT_PORT})
         from .haas_mdc import HaasMdcDriver
         return HaasMdcDriver(cfg)
     if control in ("mtconnect", "mtc"):
