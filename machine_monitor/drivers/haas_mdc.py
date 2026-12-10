@@ -5,11 +5,14 @@ its own instructions; don't use 8082 or 9090-9999, the control uses those). The 
 and asks one question at a time:
 
     ?Q500  -> PROGRAM, O01234, IDLE, PARTS, 380     (program, status, M30 part counter)
-              STATUS, BUSY                          (while a program runs: no program, no parts)
-              status words: IDLE, BUSY, FEED HOLD, ALARM ON
+              STATUS BUSY                           (while a program runs: no program, no parts. NGC sends it
+                                                     as one field, without a comma; "STATUS, BUSY" also read)
+              status words: IDLE, BUSY, FEED HOLD, DOOR HOLD, SINGLE BLOCK STOP, ALARM ON
     ?Q402  -> M30 #1, 380                           (M30 part counter #1 - also while a program runs)
-    ?Q104  -> MODE, MEM                             (MEM, MDI, JOG, ZERO, LIST PROG, EDIT, DNC, ...)
+    ?Q104  -> MODE, MEM                             (MEM, MDI, MDI_JOG / MEM_JOG = handle jog, ZERO, STARTUP_MODE
+                                                     = power-up homing, ...)
     ?Q201  -> USING TOOL, 4
+    ?Q600 n -> MACRO, 24.323                        (macro / system variable n; "MACRO, ?, ..." if not readable)
 Commands end with a newline (NGC: "?Q500\n"); the classic control gets CR LF.
 An unknown command is answered with "?, ?Q105". Answers start with ">" and end with CR LF; the classic control
 wraps them in STX (0x02) ... ETB (0x17). Nothing is ever written: no E-commands (those write macro variables).
@@ -18,14 +21,28 @@ Classic Haas control (before NGC): Setting 143 is ON/OFF and the data come out o
 Ethernet converter (e.g. Moxa NPort, raw TCP server mode) makes it reachable for this driver the same way. The
 classic control expects the commands without "?" - the driver finds that out by itself.
 
-Alarm texts and finer states (feed hold vs M0) are not available this way. A NGC control also has a built-in
-MTConnect agent on port 8082 (control = "mtconnect", port = 8082) which does give alarm texts - see README.
-
-Mapping: BUSY -> RUNNING, IDLE -> IDLE, ALARM ON -> ALARM, FEED HOLD -> PAUSED (also other words with ALARM /
-HOLD / STOP), anything else -> IDLE (raw status kept in extra). Mode MEM / DNC -> AUTO, MDI -> MDI, the rest ->
-MANUAL. The M30 counter #1 (Q402, else PARTS from Q500) is the completion signal: it ticks at M30, so a RESET
-without a tick is an aborted cycle. While BUSY, Q500 doesn't name the program: the last one seen (the program
-that was selected when the cycle started) is kept.
+Verified on a VF-3SS, NGC 100.22 (2026-12-10, docs/HAAS_TEST_PLAN.md):
+- Mapping: BUSY -> RUNNING, IDLE -> IDLE, ALARM ON -> ALARM, FEED HOLD / DOOR HOLD / SINGLE BLOCK STOP ->
+  PAUSED (also other words with ALARM / HOLD / STOP), anything else -> IDLE (raw status kept in extra).
+  Mode MEM / DNC -> AUTO, MDI -> MDI, MDI_JOG / MEM_JOG (handle jog) and the rest -> MANUAL. Power-up homing is
+  BUSY in STARTUP_MODE: SETUP, no part.
+- M00, M01 and #3006 stops are not in Q500 (it stays BUSY), but the present part timer (macro #3023, ms steps)
+  stops counting: BUSY with #3023 unchanged for STOP_AFTER_S -> PAUSED.
+- The M30 counter #1 (Q402, else PARTS from Q500) is the completion signal: it ticks at M30, so a RESET
+  without a tick is an aborted cycle.
+- Program: Q500 names the selected program only when its file name is an O number (O01234.nc), and nothing
+  while BUSY; macro #4115 (last O number) is the program running right now, sub-programs included. So the
+  main program is Q500's name when it has one (kept while BUSY), the current program #4115 while in a cycle
+  (the engine latches the first one as the part's name when Q500 had none).
+- A Reset pressed while Single Block is on leaves Q500 on SINGLE BLOCK STOP until the next Reset or start.
+  Macro #3024 (last cycle time) changes at every program end (M30 and Reset): after such a change, SINGLE BLOCK
+  STOP means idle until the part timer moves again.
+- No alarm number or text: no Q-command or macro variable (#1000-#9999 checked) has it. The NGC's built-in
+  MTConnect agent (protocol = "mtconnect") gives alarm texts - see haas_mtconnect.py.
+- Only ONE client at a time: a second connection is accepted, but the two then get each other's answers.
+- After a network drop the control can stop answering (still accepts the connection, never answers, not even
+  Q100) until Setting 143 is set to 0 and back. Reset doesn't help. connect() says so.
+- Never ask for #5031-#5036 or most of #6000-#6249: the control closes the connection.
 """
 from __future__ import annotations
 
@@ -37,7 +54,9 @@ from .base import Driver, DriverError
 
 DEFAULT_PORT = 5051
 PROBE_QUERIES = ("Q100", "Q101", "Q102", "Q104", "Q200", "Q201", "Q300", "Q301", "Q303", "Q304", "Q402", "Q403",
-                 "Q500")
+                 "Q500", "Q600 3023", "Q600 3024", "Q600 4115")
+PART_TIMER, LAST_CYCLE, LAST_O = 3023, 3024, 4115      # macro variables read every poll (NGC)
+STOP_AFTER_S = 2.0          # BUSY with the part timer standing still this long = stopped at M00/M01/#3006
 
 
 class QUnknown(DriverError):
@@ -70,6 +89,8 @@ def map_mode(mode: str | None) -> Mode:
     m = (mode or "").upper().strip("() ")
     if not m:
         return Mode.UNKNOWN
+    if "JOG" in m:                     # NGC: MDI_JOG / MEM_JOG = handle jog from MDI / MEM - not MDI, not AUTO
+        return Mode.MANUAL
     if m.startswith("MEM") or m.startswith("DNC") or m.startswith("AUTO"):
         return Mode.AUTO
     if m.startswith("MDI"):
@@ -78,11 +99,14 @@ def map_mode(mode: str | None) -> Mode:
 
 
 def parse_q500(fields: list[str]) -> dict:
-    """PROGRAM, O01234, IDLE, PARTS, 380  |  STATUS, BUSY  ->  {program, status, parts} (missing = not in it)."""
+    """PROGRAM, O01234, IDLE, PARTS, 380  |  STATUS BUSY  |  STATUS, BUSY  ->  {program, status, parts}
+    (missing = not in it)."""
     out = {}
     up = [f.upper() for f in fields]
-    if up and up[0] == "STATUS":
-        out["status"] = fields[1] if len(fields) > 1 else ""
+    if up and up[0].startswith("STATUS"):
+        # NGC: "STATUS BUSY" (one field); the Haas manual and other controls: "STATUS, BUSY"
+        rest = fields[0][len("STATUS"):].strip()
+        out["status"] = rest or (fields[1] if len(fields) > 1 else "")
         return out
     if up and up[0] == "PROGRAM" and len(fields) >= 3:
         out["program"] = fields[1]
@@ -108,6 +132,10 @@ class HaasMdcDriver(Driver):
         self.prefix = cfg.get("q_prefix")          # "?" on NGC, "" on the classic control; None = find out
         self.last = {"program": None, "parts": None, "mode": None, "tool": None}
         self.q402 = None                           # None = not tried yet, False = this control doesn't know Q402
+        self.q600 = None                           # None = not tried yet, False = this control doesn't know Q600
+        self._timer = None                         # (part timer #3023, when it last changed) while BUSY
+        self._last_cycle = None                    # macro #3024 at the previous poll
+        self._ended_at = None                      # part timer value when a program end (M30/Reset) was seen
 
     # ---- connection --------------------------------------------------------------------------------------
     def _port(self):
@@ -118,21 +146,33 @@ class HaasMdcDriver(Driver):
         host, port = self.cfg["host"], self._port()
         try:
             self.sock = socket.create_connection((host, port), timeout=self.cfg.get("timeout_s", 4))
+        except ConnectionRefusedError as e:
+            raise DriverError(f"Haas MDC: {host} refuses port {port} - is Setting 143 set to {port}? ({e})") from e
         except OSError as e:
-            raise DriverError(f"Haas MDC not reachable at {host}:{port} - is Setting 143 set to {port}? ({e})") from e
+            raise DriverError(f"Haas MDC not reachable at {host}:{port} - network down or machine off? "
+                              f"(Setting 143 must be {port}) ({e})") from e
         self.buf = b""
+        self._timer = self._last_cycle = self._ended_at = None
         prefixes = [self.prefix] if self.prefix is not None else ["?", ""]
+        unknown = 0
         for p in prefixes:
             self.prefix = p
             try:
                 self.ask("Q100")
                 return
             except QUnknown:
+                unknown += 1
                 continue
             except DriverError:
                 if p == prefixes[-1]:
-                    raise
-        raise DriverError("Haas MDC: the control does not answer Q100 (with or without '?')")
+                    break
+        if unknown == len(prefixes):
+            raise DriverError("Haas MDC: the control does not know Q100 (with or without '?')")
+        # verified on a NGC (2026-12-10): after a network drop the control kept accepting connections on the
+        # Setting 143 port but never answered again - until Setting 143 was set to 0 and back
+        raise DriverError(f"Haas MDC: the control accepts port {port} but does not answer - Setting 143 can hang "
+                          f"after a network drop: set Setting 143 to 0 and back to {port}. Also check that no other "
+                          f"program is connected to it (only one at a time).")
 
     def close(self) -> None:
         if self.sock is not None:
@@ -221,15 +261,66 @@ class HaasMdcDriver(Driver):
                     self.last["tool"] = t[1] if t[1] not in ("", "0") else None
             except QUnknown:
                 pass
+        macros = self._read_macros()
+        now = time.time()
         mode = map_mode(self.last["mode"])
         exec_state = map_status(status)
-        prog = self.last["program"]
+        extra = {"status": status, "mode": self.last["mode"]}
+        st = (status or "").upper()
+        t = macros.get(PART_TIMER)
+
+        # M00 / M01 / #3006: Q500 stays BUSY, but the part timer stops counting
+        if exec_state == ExecState.RUNNING and t is not None:
+            if self._timer is None or t != self._timer[0]:
+                self._timer = (t, now)
+            elif now - self._timer[1] >= STOP_AFTER_S:
+                exec_state = ExecState.PAUSED
+                extra["stop"] = "program stop (M00 / M01)"
+        else:
+            self._timer = None
+
+        # a program end (M30 or Reset) moves the last cycle time; a Reset with Single Block on leaves Q500 on
+        # SINGLE BLOCK STOP although nothing runs any more: idle until the part timer moves again
+        lc = macros.get(LAST_CYCLE)
+        if lc is not None:
+            if self._last_cycle is not None and lc != self._last_cycle:
+                self._ended_at = t
+            self._last_cycle = lc
+        if self._ended_at is not None and (t != self._ended_at or "SINGLE BLOCK" not in st):
+            self._ended_at = None
+        if self._ended_at is not None:
+            exec_state = ExecState.IDLE
+            extra["stop"] = "program ended (single block stop left over)"
+
+        prog = self.last["program"] or None
         if prog and prog.upper() == "MDI":
             prog = None
-        return Sample(ts=time.time(), online=True, exec_state=exec_state, mode=mode,
-                      alarm=exec_state == ExecState.ALARM, main_program=prog, current_program=prog,
-                      part_count=self.last["parts"], tool=self.last["tool"],
-                      extra={"status": status, "mode": self.last["mode"]})
+        cur = prog
+        o = macros.get(LAST_O)
+        if o and exec_state in (ExecState.RUNNING, ExecState.PAUSED) and mode != Mode.MDI:
+            cur = f"O{int(o):05d}"                 # the program running now (sub-programs included)
+        return Sample(ts=now, online=True, exec_state=exec_state, mode=mode,
+                      alarm=exec_state == ExecState.ALARM, main_program=prog, current_program=cur,
+                      part_count=self.last["parts"], tool=self.last["tool"], extra=extra)
+
+    def _read_macros(self) -> dict:
+        """Macro variables #3023 (present part timer), #3024 (last cycle time), #4115 (last O number) -> floats;
+        left out when the control doesn't have them (classic control, older software)."""
+        out = {}
+        if self.q600 is False:
+            return out
+        for v in (PART_TIMER, LAST_CYCLE, LAST_O):
+            try:
+                a = self.ask(f"Q600 {v}")
+            except QUnknown:
+                self.q600 = False
+                return out
+            self.q600 = True
+            try:
+                out[v] = float(a[1])
+            except (IndexError, ValueError):     # "MACRO, ?, Q6004115": not readable on this control
+                pass
+        return out
 
     # ---- --probe -----------------------------------------------------------------------------------------
     def probe(self, out) -> None:

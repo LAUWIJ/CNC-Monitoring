@@ -19,6 +19,8 @@ Scripts ending in `_pi` work on the Raspberry Pi from this PC (over SSH, with th
 | `probe_tools_pi.bat m3` | Shows which tool data (tool in the spindle, tool life) the control offers. |
 | `probe_alarms_pi.bat m3` | SINUMERIK: finds out where the control sends its alarms over OPC UA. |
 | `browse_opcua_pi.bat 192.168.1.45` | Lists everything an OPC UA server offers, for a control whose layout is unknown. |
+| `python tools\haas_record.py 192.168.1.60` | Haas NGC: logs Setting 143 and MTConnect side by side while someone works at the control, with what the dashboard would show for each. Log in `data\haas-tests\`. Put a marker in the log by writing a line to `data\haas-tests\mark.txt`; stop it with an empty file `data\haas-tests\stop`. Stop the monitor for this machine first: Setting 143 takes one client at a time. |
+| `python tools\haas_scan_macros.py 192.168.1.60 label` | Haas: reads macro variables #1000-#9999 with Q600 into `data\haas-tests\scan-label.json`; `--diff a b` compares two scans (e.g. without and with an alarm). Skips the variables that make the control drop the connection. |
 
 ## Raspberry Pi maintenance
 
