@@ -741,3 +741,12 @@ on the Pi - CRLF would break bash) and CRLF for `*.bat`. New sites: `GETTING_STA
 - Exclude setup cycles from statistics.
 - Settings page in the dashboard (machines, wait rules) instead of editing `config.toml`.
 - Shop-floor TV view (large tiles).
+
+## 5l. M00/M01 = waiting for operator (2026-12-10, proposed by the Haas tester in PR #4)
+- Per machine `m00_waiting` (default false). Drivers that can tell a programmed stop from a feed hold / NC stop set
+  `Sample.m_stop` ("M00", "M01", "M00 / M01"): FANUC (PMC DM00/DM01, now read at run 1 STOP as well as run 3 STRT),
+  MTConnect (PROGRAM_STOPPED / OPTIONAL_STOP), Haas MDC and Haas MTConnect (part timer standing still while active).
+  `MachineWorker.m_stop_wait` turns PAUSED + m_stop into WAITING ("operator") when the option is on; the part stays
+  open (same path as operator_alarms). SINUMERIK / HEIDENHAIN: no reliable M00 signal - option not offered.
+- Tests: tests/test_m00_waiting.py.
+

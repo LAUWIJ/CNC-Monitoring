@@ -341,13 +341,16 @@ class FanucFocasDriver(Driver):
 
         tool, group = self._read_tool(L, h) if self.read_tool else (None, None)
 
-        m_stop = self._read_m_stop(L, h) if self.read_m0 and st.run == 3 and st.motion == 0 else None
+        # run 3 (STRT) at a standstill: some machines keep STRT at M00/M01; run 1 (STOP) is M00/M01 or single
+        # block - the same signals tell which
+        m_stop = self._read_m_stop(L, h) if self.read_m0 and st.run in (1, 3) and st.motion == 0 else None
         if m_stop:
             exec_state = ExecState.PAUSED           # waiting at M00 / M01 (control still says STRT)
 
         return Sample(
             ts=time.time(), online=True, exec_state=exec_state, mode=mode, alarm=alarm,
             main_program=main, current_program=current, part_count=parts, tool=tool, tool_group=group,
+            m_stop=m_stop,
             extra={"run": st.run, "aut": st.aut, "motion": st.motion, "alarm": st.alarm,
                    "emergency": st.emergency, "running_no": run_no, "main_no": main_no, "seq_no": seq,
                    "dnc": dnc, "mstb": st.mstb, "m_stop": m_stop},

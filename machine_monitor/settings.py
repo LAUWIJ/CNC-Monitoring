@@ -70,6 +70,14 @@ FIELDS = [
      "help": "0 = don't read the part counter"},
     {"key": "memory_card", "label": "Memory card", "type": "select", "controls": ["fanuc"], "default": "",
      "options": [["", "Normal (or none)"], ["dnc", "DNC card shown as CF_TEXT (e.g. 0i-D)"]]},
+    {"key": "m00_waiting", "label": "M00/M01 stop = waiting for operator", "type": "bool",
+     "controls": ["fanuc", "mtconnect", "haas"], "default": False,
+     "help": "Off: a stop at M00/M01 shows as Paused. On: as Waiting for operator, and the time counts as waiting, "
+             "not as machining - for shops where an M00 means the operator has to do something. Feed hold stays "
+             "Paused. SINUMERIK and HEIDENHAIN can't tell an M00 from an NC stop, so the option isn't offered there.",
+     "help_for": {"fanuc": "Off: a stop at M00/M01 shows as Paused. On: as Waiting for operator, and the time counts "
+                           "as waiting, not as machining. Feed hold stays Paused. Needs 'Show M00/M01 as paused' "
+                           "(the PMC signals DM00/DM01)."}},
     {"key": "read_m00_signals", "label": "Show M00/M01 as paused", "type": "bool", "controls": ["fanuc"], "default": True},
     {"key": "read_sequence_number", "label": "Show the N-number", "type": "bool", "controls": ["fanuc"], "default": False},
     {"key": "o8_digit_program_numbers", "label": "8-digit O-numbers", "type": "bool", "controls": ["fanuc"], "default": False},

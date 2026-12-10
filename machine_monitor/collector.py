@@ -66,6 +66,8 @@ class MachineWorker(threading.Thread):
                                 for x in ([mcfg["operator_alarms"]] if isinstance(mcfg.get("operator_alarms"), str)
                                           else mcfg.get("operator_alarms") or []) if str(x).strip()]
         self.read_alarms = bool(mcfg.get("alarms", defaults.get("alarms", True)))
+        # an M00/M01 stop the driver recognises: waiting for the operator instead of paused (per machine)
+        self.m00_waiting = bool(mcfg.get("m00_waiting", defaults.get("m00_waiting", False)))
         self.alarm_poll = float(mcfg.get("alarm_poll_s", defaults.get("alarm_poll_s", 5.0)))
         self._alarm_next = 0.0
         self._alarm_open: dict = {}      # (code, text) -> alarm row id
@@ -119,6 +121,14 @@ class MachineWorker(threading.Thread):
                 s.extra = {**(s.extra or {}), "waiting_for": full}
                 return
 
+    def m_stop_wait(self, s: Sample) -> None:
+        """m00_waiting = true: a programmed stop (M00 / M01, as far as the driver can tell it apart from a feed hold
+        or NC stop) means "the operator has to do something" - WAITING for the operator instead of PAUSED. The part
+        stays open; the time counts as waiting."""
+        if self.m00_waiting and s.online and s.exec_state == ExecState.PAUSED and s.m_stop:
+            s.exec_state, s.wait_reason = ExecState.WAITING, "operator"
+            s.extra = {**(s.extra or {}), "waiting_for": f"operator ({s.m_stop})"}
+
     def handle(self, s: Sample, live: bool = True):
         if live:
             if self._tool_reread and s.ts >= self._tool_reread[0]:
@@ -126,6 +136,7 @@ class MachineWorker(threading.Thread):
                 self.read_tool_life(tools, s.ts)
             self.tool_life_wait(s)
             self.alarm_wait(s)
+            self.m_stop_wait(s)
         for ev in self.engine.update(s):
             if isinstance(ev, StateChange):
                 self.store.add_state(self.id, ev.state.value, ev.start_ts, ev.program)

@@ -66,7 +66,7 @@ all day.
 | <img src="images/state-setup.svg" width="16" alt=""> | **Setup / MDI** | Hand mode or MDI: setting up, measuring, jogging. |
 | <img src="images/state-warmup.svg" width="16" alt=""> | **Warm-up** | A warm-up program is running. It doesn't count as running time and makes no parts. |
 | <img src="images/state-paused.svg" width="16" alt=""> | **Paused** | Inside a part, but stopped: feed hold, M0 / M1, an operator check. |
-| <img src="images/state-waiting.svg" width="16" alt=""> | **Waiting for operator** | The machine waits for someone: a message that needs an answer, tool life used up, … |
+| <img src="images/state-waiting.svg" width="16" alt=""> | **Waiting for operator** | The machine waits for someone: a message that needs an answer, tool life used up, an M00/M01 stop (if switched on for that machine), … |
 | <img src="images/state-robot.svg" width="16" alt=""> | **Waiting for robot** | The machine waits for the robot or loader. |
 | <img src="images/state-idle.svg" width="16" alt=""> | **Stationary** | Switched on, but not running a program. |
 | <img src="images/state-alarm.svg" width="16" alt=""> | **Alarm** | The control is in alarm. |
@@ -237,6 +237,7 @@ in **⚙ Settings → Edit**:
   the machine shows *Waiting for robot* or *Waiting for operator*, and that time is not counted as machining.
   *Pause*: the wait is inside the part. *End*: the part is done when the wait starts.
 - **Alarms = waiting for operator** – a message number or text, for example `PLC 215`.
+- **M00/M01 stop = waiting for operator** – for shops where an M00 means the operator has to do something (FANUC, MTConnect and Haas machines). A feed hold still shows as *Paused*.
 - **Warm-up programs** – shown as *Warm-up*, no part, not counted as running time.
 
 ## Questions

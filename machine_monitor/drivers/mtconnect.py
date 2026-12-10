@@ -127,6 +127,7 @@ def sample_from_rows(rows, path=None, part_sub=None) -> Sample:
                   alarm=estop or bool(faults), main_program=main, current_program=current, part_count=pc,
                   program_finished=(ex == "PROGRAM_COMPLETED") or None, current_block=val("Block"),
                   tool=str(tool) if tool not in (None, "0") else None,
+                  m_stop={"PROGRAM_STOPPED": "M00", "OPTIONAL_STOP": "M01"}.get(ex),
                   extra={"execution": ex or None, "mode": md or None, "availability": avail})
 
 

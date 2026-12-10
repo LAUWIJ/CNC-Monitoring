@@ -156,7 +156,7 @@ class HaasMTConnectDriver(MTConnectDriver):
                 s.mode = Mode.MANUAL
                 s.extra = {**(s.extra or {}), "stop": "homing (no program run since power-on)"}
             elif now - self._tc[1] >= STOP_AFTER_S:
-                s.exec_state = ExecState.PAUSED
+                s.exec_state, s.m_stop = ExecState.PAUSED, "M00 / M01"
                 s.extra = {**(s.extra or {}), "stop": "program stop (M00 / M01)"}
         elif ex != "ACTIVE":
             self._tc = None

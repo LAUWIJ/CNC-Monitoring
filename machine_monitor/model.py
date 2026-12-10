@@ -66,6 +66,8 @@ class Sample:
     program_aborted: Optional[bool] = None     # Heidenhain PgmState.CANCELLED / error
     end_marker: Optional[bool] = None          # True while an NC-program end marker is set (e.g. PROGRAMSTATUS=4001)
     wait_reason: Optional[str] = None          # with exec_state WAITING: "operator" (default) or "robot"
+    m_stop: Optional[str] = None               # with exec_state PAUSED: "M00" / "M01" / "M00 / M01" when the driver
+                                               # knows the stop is a programmed one (not a feed hold or NC stop)
     current_block: Optional[str] = None        # NC block being executed, if the driver can read it
 
     # Tool in the spindle (if the driver reads it) ---------------------------

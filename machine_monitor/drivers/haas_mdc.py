@@ -301,7 +301,8 @@ class HaasMdcDriver(Driver):
             cur = f"O{int(o):05d}"                 # the program running now (sub-programs included)
         return Sample(ts=now, online=True, exec_state=exec_state, mode=mode,
                       alarm=exec_state == ExecState.ALARM, main_program=prog, current_program=cur,
-                      part_count=self.last["parts"], tool=self.last["tool"], extra=extra)
+                      part_count=self.last["parts"], tool=self.last["tool"], extra=extra,
+                      m_stop="M00 / M01" if extra.get("stop") else None)
 
     def _read_macros(self) -> dict:
         """Macro variables #3023 (present part timer), #3024 (last cycle time), #4115 (last O number) -> floats;
