@@ -47,7 +47,7 @@ class Runtime:
     def __init__(self, cfg_path, cfg, store):
         self.cfg_path, self.cfg, self.store = cfg_path, cfg, store
         self.workers: dict = {}
-        self.plc_jobs = self.transfers = self.settings = None
+        self.plc_jobs = self.transfers = self.settings = self.ha = None
         self.lock = threading.Lock()
 
     def reload(self, mid=None):
@@ -88,6 +88,8 @@ class Runtime:
                 self.transfers.set_machines([{**defaults, **m} for m in active])
             if self.plc_jobs is not None:
                 self.plc_jobs.set_machines(active)
+            if self.ha is not None:
+                self.ha.trigger_sync()
 
 
 def _card_list(m):
@@ -748,11 +750,15 @@ def main():
     rt.settings = SettingsService(cfg_path, os.path.join(HERE, "data"), Admin(os.path.join(HERE, "data")),
                                   rt.reload)
     from machine_monitor.notify import Notifier
+    from machine_monitor.home_assistant import HomeAssistantBridge
     notifier = None
+    ha = None
     if not args.demo:
         notifier = Notifier(store, os.path.join(HERE, "data"), active=lambda: list(rt.workers)).start()
+        ha = HomeAssistantBridge(store, data_dir, active=lambda: list(rt.workers)).start()
+        rt.ha = ha
     srv = serve(store, host, port, rt.plc_jobs, rt.transfers, server.get("source_url"), rt.settings, defaults,
-                notifier)
+                notifier, ha)
     logging.info("dashboard on http://%s:%d  (%d machines)", "localhost" if host == "0.0.0.0" else host, port,
                  len(workers))
     try:
@@ -773,6 +779,8 @@ def main():
                 logging.info("stopped - %d open part(s) saved for the next start", n)
             except Exception as e:
                 logging.warning("open parts not saved: %s", e)
+        if ha is not None:
+            ha.stop()
         srv.server_close()
 
 

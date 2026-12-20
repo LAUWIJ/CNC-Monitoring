@@ -2363,7 +2363,8 @@ function showList() {
       <td class="r"><button type="button" class="btn sec" data-edit="${i}">Edit</button></td></tr>`).join("") ||
       `<tr><td colspan="6" class="hint">No machines yet.</td></tr>`}</tbody></table>
     <div class="sbar"><button type="button" class="btn" id="sAdd">+ Add machine</button>
-      <button type="button" class="btn sec" id="sNotify">✉ E-mail notifications</button><span class="spacer"></span>
+      <button type="button" class="btn sec" id="sNotify">✉ E-mail notifications</button>
+      <button type="button" class="btn sec" id="sHa">🏠 Home Assistant</button><span class="spacer"></span>
       <button type="button" class="btn sec" id="sLogout">Log out</button></div>`;
   setBody.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => showEdit(ms[+b.dataset.edit]));
   $("#sAdd").onclick = () => {
@@ -2371,6 +2372,7 @@ function showList() {
     showEdit({ id: "m" + n, control: "fanuc", values: {}, wait: [], other: [], isNew: true });
   };
   $("#sNotify").onclick = () => showNotify();
+  $("#sHa").onclick = () => showHa();
   $("#sLogout").onclick = async () => { try { await sapi("api/admin/logout", {}); } catch (e) {} SET.token = ""; sessionStorage.removeItem("mmAdmin"); $("#setDlg").close(); };
 }
 // ---- e-mail notifications (data/notify.json on the monitor)
@@ -2451,6 +2453,79 @@ async function showNotify() {
       const r = await sapi("api/settings/notify-test", read());
       setMsg(r.result === "sent" ? `Test e-mail sent via ${r.host} - check the inbox (and spam).` : `Not sent: ${r.result}`, r.result === "sent" ? "ok" : "err");
       refreshLog();
+    } catch (e) { setMsg(e.message, "err"); }
+  };
+}
+// ---- Home Assistant MQTT Discovery (data/ha.json on the monitor)
+async function showHa() {
+  $("#setTitle").textContent = "Home Assistant";
+  setBody.innerHTML = `<p class="hint">Reading …</p>`;
+  let d;
+  try { d = await sapi("api/ha/settings"); } catch (e) { setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
+  if (!d.available) { setBody.innerHTML = `<p class="hint">Not available on this monitor (demo mode disables outbound MQTT; the read-only REST API is still available at <code>${esc(location.origin)}/api/ha</code>).</p>`; return; }
+  const c = d.settings, st = d.status || {};
+  const num = (k, lbl, ph, help) => `<label for="h_${k}">${lbl}</label><div><input type="number" id="h_${k}" value="${esc(c[k])}" placeholder="${esc(ph || "")}">${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
+  const chk = (k, lbl, help) => `<label for="h_${k}">${lbl}</label><div><div class="chk"><input type="checkbox" id="h_${k}" ${c[k] ? "checked" : ""}></div>${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
+  const txt = (k, lbl, ph, help) => `<label for="h_${k}">${lbl}</label><div><input type="text" id="h_${k}" value="${esc(c[k])}" placeholder="${esc(ph || "")}">${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
+  const statusLine = (s) => {
+    if (!s.enabled) return `<p class="smsg">MQTT Discovery is off.</p>`;
+    if (s.connected) return `<p class="smsg ok">Connected to ${esc(s.broker)} · ${esc(s.entities || 0)} entities published.</p>`;
+    return `<p class="smsg err">Not connected${s.broker ? ` to ${esc(s.broker)}` : ""}${s.last_error ? `: ${esc(s.last_error)}` : " (connecting …)"}</p>`;
+  };
+  const restUrl = `${location.origin}${d.rest_url || "/api/ha"}`;
+  setBody.innerHTML = `
+    <p class="hint" style="margin:0 0 10px">Publishes read-only machine states, alarms, progress, ETA, parts and utilization to your MQTT broker using Home Assistant MQTT Discovery. Saved in <code>data/ha.json</code> on the monitor.</p>
+    <div id="hStatus">${statusLine(st)}</div>
+    <div class="sgrid">
+      ${chk("enabled", "MQTT Discovery on", "Devices appear automatically under Settings → Devices &amp; Services → MQTT.")}
+      ${txt("host", "MQTT broker", "homeassistant.local", "Hostname or IP of your Mosquitto / MQTT broker.")}
+      ${num("port", "Port", "1883", "1883 for plain MQTT, 8883 for TLS.")}
+      ${txt("username", "User", "", "Leave empty if your broker allows anonymous connections.")}
+      <label for="h_password">Password</label><div><input type="password" id="h_password" autocomplete="new-password" placeholder="${c.password.set ? "(unchanged - type to replace)" : ""}">
+        ${c.password.set ? `<label class="shelp"><input type="checkbox" id="h_password_clear"> remove the stored password</label>` : ""}</div>
+      ${txt("dashboard_url", "Dashboard address", location.origin, "Used for the 'Visit' link on each Home Assistant device page.")}
+    </div>
+    <details class="sadv"><summary>Advanced MQTT</summary><div class="sgrid">
+      ${txt("base_topic", "Base topic", "cnc_monitor", "Topic prefix for availability and state messages.")}
+      ${txt("discovery_prefix", "Discovery prefix", "homeassistant", "Must match Home Assistant's MQTT discovery prefix.")}
+      ${txt("client_id", "Client ID", "cnc_monitor", "Must be unique on the broker.")}
+      ${num("publish_interval_s", "Slow update interval (s)", "15", "5–300 s. State/alarm/part changes publish immediately; progress, utilization and temperatures are throttled to keep Home Assistant's database small.")}
+      ${chk("tls", "Use TLS", "")}
+      ${chk("tls_verify", "Verify TLS certificate", "Turn off only for a self-signed certificate.")}
+      ${chk("include_disabled", "Include disabled machines", "Off = only enabled machines appear in Home Assistant.")}
+    </div></details>
+    <div class="sbar"><button type="button" class="btn" id="hSave">Save</button>
+      <button type="button" class="btn sec" id="hTest">Test connection</button><span class="spacer"></span>
+      <button type="button" class="btn sec" id="hBack">‹ Machines</button></div>
+    <h3 class="dh" style="margin-top:16px">Without an MQTT broker (REST API)</h3>
+    <p class="hint" style="margin:0">Read-only JSON snapshot: <code>${esc(restUrl)}</code> (or add <code>?machine=&lt;id&gt;</code> for one machine). Example Lovelace dashboards and automations are in <code>docs/HOME_ASSISTANT.md</code>.</p>`;
+  setBody.querySelector("details.sadv").addEventListener("toggle", (ev) => {
+    if (ev.target.open) ev.target.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+  const refreshStatus = async () => { try { const r = await sapi("api/ha/settings"); if (r.status) $("#hStatus").innerHTML = statusLine(r.status); } catch (e) {} };
+  const read = () => {
+    const o = {};
+    for (const k of Object.keys(c)) {
+      const el = $("#h_" + k); if (!el || k === "password") continue;
+      o[k] = el.type === "checkbox" ? el.checked : el.value;
+    }
+    const pw = $("#h_password").value; if (pw) o.password = pw;
+    if ($("#h_password_clear")?.checked) o.password_clear = true;
+    return o;
+  };
+  $("#hBack").onclick = () => showList();
+  $("#hSave").onclick = async () => {
+    try {
+      const r = await sapi("api/settings/ha", read());
+      if (r.status) $("#hStatus").innerHTML = statusLine(r.status);
+      setMsg("Saved.", "ok");
+      setTimeout(refreshStatus, 1500);
+    } catch (e) { setMsg(e.message, "err"); }
+  };
+  $("#hTest").onclick = async () => {
+    setMsg("Testing …");
+    try {
+      const r = await sapi("api/settings/ha-test", read());
+      setMsg(r.ok ? `Connected to ${r.broker}.` : `Failed: ${r.result}`, r.ok ? "ok" : "err");
     } catch (e) { setMsg(e.message, "err"); }
   };
 }

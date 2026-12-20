@@ -758,3 +758,18 @@ on the Pi - CRLF would break bash) and CRLF for `*.bat`. New sites: `GETTING_STA
   Plans live in the page only (`PLANS[mid]`), not saved. Tests: tests/test_plan_run.py.
 - Cards: click the Running KPI to switch % <-> running hours (localStorage `mmRunHours`; `?running=hours|pct`).
 
+## 5q. Home Assistant integration (2026-12-20)
+- Hybrid, zero extra dependencies (Python stdlib only), strictly read-only against `Store`:
+  - `machine_monitor/mqtt_client.py`: standalone MQTT 3.1.1 client (TCP/TLS with optional cert verify,
+    anonymous or username/password, LWT, retain/QoS 0–1, subscribe, keepalive, clean DISCONNECT).
+  - `machine_monitor/home_assistant.py`: `build_ha_snapshot()` (shared by MQTT and `/api/ha`),
+    component-based MQTT Discovery (`discovery_configs`: Shop Hub + per-machine devices via `via_device`,
+    conditional tool life & Bambu entities), and `HomeAssistantBridge` (settings in `data/ha.json`, mode 0600,
+    password masked; HA birth recovery on `<discovery_prefix>/status`; ETA quantized >= 60 s; discrete vs
+    slow-moving throttle; empty retained cleanup for removed machines/entities).
+  - Web API: `GET /api/ha` (unauthenticated read-only, works in `--demo`, optional `?machine=<id>`),
+    admin-guarded `GET /api/ha/settings`, `POST /api/settings/ha`, `POST /api/settings/ha-test`.
+  - Settings UI: *🏠 Home Assistant* in `#setDlg` (`showHa()`). Bridge disabled in `--demo`, stopped cleanly on
+    shutdown, checked read-only by `--doctor` when enabled. Docs: `docs/HOME_ASSISTANT.md`.
+  - Tests: `tests/test_home_assistant.py` (fake TCP MQTT broker, schema checks, throttling, API, doctor).
+

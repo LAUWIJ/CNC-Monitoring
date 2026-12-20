@@ -269,4 +269,4 @@ pi/                        the Raspberry Pi side: install, deploy, rollback, bac
 docs/                      set-up guide, user manual, this reference, screenshots
 ```
 
-API (JSON, for Excel/Power BI): `/api/search?q=<text>` (all history), `/api/overview`, `/api/timeline`, `/api/cycles`, `/api/programs`, `/api/cycles.csv`, all with `?from=<unix>&to=<unix>&machine=<id>`.
+API (JSON, for Excel/Power BI/Home Assistant): `/api/search?q=<text>` (all history), `/api/overview`, `/api/timeline`, `/api/cycles`, `/api/programs`, `/api/cycles.csv`, all with `?from=<unix>&to=<unix>&machine=<id>`, plus `/api/ha` (optional `?machine=<id>`) for flat Home Assistant REST snapshots. See `docs/HOME_ASSISTANT.md` for MQTT Discovery (`data/ha.json`).

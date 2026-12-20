@@ -133,6 +133,7 @@ machines to a screen in the shop.
 | | |
 |---|---|
 | 🛠️ **[How to set up](docs/SETUP.md)** | Installing, adding machines, a shop screen, the Raspberry Pi, e-mail. |
+| 🏠 **[Home Assistant](docs/HOME_ASSISTANT.md)** | MQTT Discovery, REST API (`/api/ha`), dashboard YAML and automations. |
 | 📖 **[User manual](docs/MANUAL.md)** | What everything on the screen means, and how to use it. |
 | 🧰 **[Tools](tools/README.md)** | The helper scripts: checking a machine, Pi maintenance, repairs. |
 | ⚙️ **[Technical reference](docs/TECHNICAL.md)** | Per-control details, how parts are detected, the config file, storage, API. |
