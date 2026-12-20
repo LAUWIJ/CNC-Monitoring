@@ -148,6 +148,25 @@ def run(root: str, cfg_path: str, connect: bool = True) -> Report:
               f"port {port} is used by another program" if up else f"not running; port {port} is free",
               f"set [server] port in config.toml" if up else "")
 
+    # ---- optional Home Assistant MQTT broker check (TCP connect only)
+    ha_path = os.path.join(data, "ha.json")
+    if os.path.exists(ha_path):
+        try:
+            with open(ha_path, encoding="utf-8") as f:
+                ha_cfg = json.load(f)
+            if ha_cfg.get("enabled") and ha_cfg.get("host"):
+                h_host = str(ha_cfg["host"])
+                h_port = int(ha_cfg.get("port") or 1883)
+                if connect:
+                    ok, err = _tcp(h_host, h_port)
+                    r.add("home assistant", "OK" if ok else "WARN",
+                          f"{h_host}:{h_port} " + ("answers" if ok else f"no answer ({err})"),
+                          "" if ok else "check MQTT broker host/port in Settings -> Home Assistant")
+                else:
+                    r.add("home assistant", "OK", f"configured ({h_host}:{h_port}); skipped (--no-connect)")
+        except (OSError, ValueError):
+            pass
+
     # ---- machines: TCP connect only (no login, nothing read)
     if connect:
         real = [m for m in active if str(m.get("control", "")).lower() != "simulator"]

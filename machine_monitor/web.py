@@ -39,7 +39,7 @@ def cached(key, fn, span: float):
 
 
 def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settings=None, defaults=None,
-                 notifier=None):
+                 notifier=None, ha=None):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -153,6 +153,21 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                     if notifier is None:
                         return self._json({"available": False})
                     return self._json({"available": True, **notifier.settings()})
+                if u.path == "/api/ha":
+                    from .home_assistant import build_ha_snapshot
+                    snap = build_ha_snapshot(store, now=now)
+                    if mid:
+                        m = snap["machines"].get(mid)
+                        if m is None:
+                            return self._send(404, json.dumps({"error": f"machine '{mid}' not found"}).encode(),
+                                              "application/json")
+                        return self._json({"generated_at": snap["generated_at"], **m})
+                    return self._json(snap)
+                if u.path == "/api/ha/settings":
+                    self._admin()
+                    if ha is None:
+                        return self._json({"available": False})
+                    return self._json({"available": True, **ha.settings()})
                 if u.path == "/api/alarms":
                     if not mid:
                         return self._send(400, b'{"error": "machine required"}', "application/json")
@@ -213,6 +228,12 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                 if path.endswith("-test"):
                     return self._json(notifier.test(body))
                 return self._json(notifier.save(body))
+            if path in ("/api/settings/ha", "/api/settings/ha-test"):
+                if ha is None:
+                    raise PermissionError("Home Assistant integration is not available")
+                if path.endswith("-test"):
+                    return self._json(ha.test(body))
+                return self._json(ha.save(body))
             return self._send(404, b"not found", "text/plain")
 
         # ---------------------------------------------------------------- program transfer
@@ -317,10 +338,10 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
 
 
 def serve(store: Store, host: str, port: int, plc_jobs=None, transfers=None, source_url=None,
-          settings=None, defaults=None, notifier=None) -> ThreadingHTTPServer:
+          settings=None, defaults=None, notifier=None, ha=None) -> ThreadingHTTPServer:
     from . import __version__, LICENSE, SOURCE_URL
     about = {"version": __version__, "license": LICENSE, "source_url": source_url or SOURCE_URL}
     srv = ThreadingHTTPServer((host, port), make_handler(store, plc_jobs, transfers, about, settings, defaults,
-                                                            notifier))
+                                                            notifier, ha))
     srv.daemon_threads = True
     return srv
