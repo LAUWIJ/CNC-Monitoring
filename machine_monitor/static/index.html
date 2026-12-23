@@ -681,7 +681,7 @@ const REASONS = { ROBOT_WAIT: "Robot wait started", OPERATOR_WAIT: "Operator wai
   RESET: "Reset", CANCELLED: "Cancelled", PROGRAM_CHANGED: "Program changed", CONNECTION_LOST: "Connection lost" };
 const $ = (s) => document.querySelector(s);
 let range = "today", machines = [], selProgram = null, overview = null, trendAll = false, searchSel = null;
-const fmtDate = (t) => new Date(t * 1000).toLocaleString("nl-NL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const fmtDate = (t) => new Date(t * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 const fmtDur = (s) => {
   if (s == null || isNaN(s)) return "–";
@@ -689,8 +689,8 @@ const fmtDur = (s) => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
 };
-const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const fmtDT = (t) => new Date(t * 1000).toLocaleString("nl-NL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtDT = (t) => new Date(t * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 // The browser's clock may differ from the monitor PC's clock (another PC, no time sync).
 // All "now" calculations use the server clock: offset measured at every /api/overview call.
 let clockOffset = 0;
@@ -731,7 +731,7 @@ function isoWeek(d) {
 function perLabel(p) {
   if (!p) return "Period";
   if (p.k === "r") return p.days === 365 ? "Last 12 months" : `Last ${p.days} days`;
-  const L = (d, o) => d.toLocaleDateString("en-GB", o);
+  const L = (d, o) => d.toLocaleDateString([], o);
   if (p.k === "c") {
     if (p.u === "w") { const [y, w] = isoWeek(p.s); return `Week ${w} · ${y}`; }
     if (p.u === "m") return L(p.s, { month: "long", year: "numeric" });
@@ -847,11 +847,11 @@ function problemText(err) {
 function fmtSince(t) {
   if (!t) return "–";
   const d = new Date(t * 1000), today = new Date();
-  const hm = d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (d.toDateString() === today.toDateString()) return hm;
   const y = new Date(today); y.setDate(today.getDate() - 1);
   if (d.toDateString() === y.toDateString()) return "yesterday " + hm;
-  return d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "numeric" }) + " " + hm;
+  return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "numeric" }) + " " + hm;
 }
 // shop-wide numbers for the selected period (all-machines view only)
 function renderShop(ms, mf) {
@@ -1224,8 +1224,8 @@ const xSep = (p) => (p.includes("\\") ? "\\" : "/");
 const xJoin = (folder, name) => folder + (/[\\/]$/.test(folder) ? "" : xSep(folder)) + name;
 const fmtSize = (b) => b == null ? "" : b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} kB` : `${(b / 1048576).toFixed(1)} MB`;
 const fmtDay = (t) => { if (!t) return ""; const d = new Date(t * 1000);
-  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString("nl-NL", { day: "2-digit", month: "2-digit" }); };
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString([], { day: "2-digit", month: "2-digit" }); };
 async function xGet(path, params) {
   const r = await fetch(`/api/transfer${path}?${new URLSearchParams({ machine: X.mid, ...(params || {}) })}`);
   const j = await r.json().catch(() => ({}));
@@ -1619,8 +1619,8 @@ function renderDaily() {
     if (!first) return;
     const X = LBL + j * dw;
     svg += `<line x1="${X}" x2="${X}" y1="0" y2="${H - 22}" stroke="var(--grid)"/>`;
-    svg += `<text x="${X + 2}" y="${H - 6}">${days.length > 60 ? d.toLocaleDateString("nl-NL", { month: "short", year: "2-digit" })
-      : d.toLocaleDateString("nl-NL", { day: "numeric", month: "numeric" })}</text>`;
+    svg += `<text x="${X + 2}" y="${H - 6}">${days.length > 60 ? d.toLocaleDateString([], { month: "short", year: "2-digit" })
+      : d.toLocaleDateString([], { day: "numeric", month: "numeric" })}</text>`;
   });
   svg += `</g>`;
   // median running share per machine over the days it actually ran (weekends / days off don't pull it down)
@@ -1665,7 +1665,7 @@ function renderDaily() {
     const [i, j] = k.slice(1).split("_").map(Number), m = ms[i], d = days[j], r = (dailyData[m.id] || {})[key(d)];
     if (!r) return hideTip();
     const tot = Object.values(r.states).reduce((p, q) => p + q, 0);
-    showTip(ev, `<b>${esc(m.name)}</b> · ${d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}<br>` +
+    showTip(ev, `<b>${esc(m.name)}</b> · ${d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "long", year: "numeric" })}<br>` +
       order.filter((st) => r.states[st]).map((st) => `${STATES[st].label}: ${fmtDur(r.states[st])} (${Math.round(100 * r.states[st] / tot)}%)`).join("<br>") +
       `<br><b>${r.parts}</b> parts${r.aborted ? ` · ${r.aborted} aborted` : ""}` +
       (medians[i] != null ? (() => { const d = Math.round(100 * runShare(r)) - Math.round(100 * medians[i]);
@@ -1706,8 +1706,8 @@ function renderTimeline() {
     const X = x(t);
     svg += `<line x1="${X}" x2="${X}" y1="0" y2="${H - 22}" stroke="var(--grid)"/>`;
     const d = new Date(t * 1000);
-    const lab = step >= 86400 ? d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "numeric" })
-      : d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+    const lab = step >= 86400 ? d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "numeric" })
+      : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const anc = X < 24 ? "start" : X > W - 24 ? "end" : "middle";       // first / last label stays inside
     svg += `<text x="${X}" y="${H - 6}" text-anchor="${anc}">${lab}</text>`;
   }
@@ -2306,7 +2306,7 @@ async function refreshLive() {
   renderDetail(lastProgs);
   loadAlarms();
   loadPlc();
-  $("#updated").textContent = "Updated " + new Date().toLocaleTimeString("nl-NL");
+  $("#updated").textContent = "Updated " + new Date().toLocaleTimeString();
   if (cycleChanged && !isLong()) refreshData();
   else if (tlData.fetched) renderTimeline();
 }
