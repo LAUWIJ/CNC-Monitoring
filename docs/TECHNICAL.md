@@ -141,6 +141,18 @@ dashboard with its own numbers, timeline, tables, CSV and week record. `?group=g
 - API: `GET /api/overview` has `groups`, `not_counted` and `week.groups`; `cycles`, `cycles.csv`, `programs` and `search` take `group=`.
   With the admin password: `GET /api/groups`, `POST /api/settings/groups`.
 
+### General
+
+- `machine_monitor/general.py`, ⚙ Settings → *General*, stored in `data/general.json`. `GET /api/general`, `POST /api/settings/general`
+  (admin password). What every page needs (`view()`) is put in the page itself (`#shopCfg`) and in `/api/overview` as `view`; a
+  dashboard that sees another `view` reloads.
+- **Time zone**: history is stored in universal time. The zone is set for the monitor's process only (`TZ` + `time.tzset()`), so no
+  administrator rights. Not on Windows. `daily_state` / `daily_prog` are per local day: the zone they were made in is in the table
+  `meta` (`daily_zone`), and they are rebuilt when it changes (`Store.change_zone`, `check_zone` at the start).
+- **Backup time**: a drop-in `~/.config/systemd/user/machine-monitor-backup.timer.d/time.conf` (`OnCalendar=*-*-* 02:15:00 <zone>`), which
+  survives `deploy.bat`. If systemd refuses it, the old one is put back and nothing is saved.
+- `/api/cycles.csv`: `format=semicolon` (`;` and 12,5) or `format=comma` (`,` and 12.5). Without it, as before: `;` and 12.5.
+
 ### Storage
 
 - `machine_monitor/storage.py`, ⚙ Settings → *Storage*, `GET /api/storage` (admin password; `?fresh=1` measures again).

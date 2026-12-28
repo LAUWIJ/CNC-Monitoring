@@ -4,7 +4,8 @@ set -e
 APP="$HOME/machine-monitoring"
 cd "$APP"
 echo "== 1/5 system packages (asks for your Pi password)"
-sudo timedatectl set-timezone Europe/Amsterdam || true
+echo "   time zone of this Pi: $(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone)"
+echo "   (not right? choose the shop's time zone in the dashboard: Settings, General)"
 # Python libraries that need compiling on ARM come ready-made from Debian
 sudo apt-get update -qq
 sudo apt-get install -y -qq python3-venv python3-cryptography python3-openssl python3-dateutil \

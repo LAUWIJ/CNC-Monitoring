@@ -80,6 +80,7 @@ add a test with the observed pattern first.
 | `machine_monitor/web.py` | HTTP server + JSON API (`/api/overview`, `/timeline`, `/cycles`, `/programs`, `/search`, `/cycles.csv`) |
 | `machine_monitor/groups.py` | machine groups and which machines count in the numbers of all machines (see 5r) |
 | `machine_monitor/storage.py` | Settings › Storage: disk space, database size per table and growth, the other files the monitor keeps (read-only) |
+| `machine_monitor/general.py` | Settings › General: time zone, shop name, time / CSV format, nightly backup time |
 | `machine_monitor/static/index.html` | the whole dashboard: vanilla JS + SVG, no external libraries |
 | `machine_monitor/drivers/*.py` | `siemens_opcua.py`, `heidenhain_lsv2.py`, `fanuc_focas.py` (ctypes), `dmg_mdc.py`, `haas_mdc.py`, `haas_mtconnect.py`, `mtconnect.py`, `bambu_mqtt.py` (stdlib TLS MQTT 3.1.1), `simulator.py` |
 | `config.example.toml` | all options with comments; copy to `config.toml` |
@@ -820,3 +821,10 @@ on the Pi - CRLF would break bash) and CRLF for `*.bat`. New sites: `GETTING_STA
 - Storage (2026-12-22): `machine_monitor/storage.py` + Settings › Storage (`showStorage`), `GET /api/storage` (admin).
   Only figures, deletes nothing (on purpose). The same numbers `--db-stats` / `tools\db_stats_pi.bat` print, plus the other
   folders and the disk; cached 5 min because `dbstat` reads the whole database.
+- General (2026-12-24): `machine_monitor/general.py` + Settings › General (`showGeneral`), `data/general.json`. setup_pi.sh no longer
+  forces Europe/Amsterdam. In `index.html` every local date goes through `SDate` (a Date in the shop's time zone): use `new SDate(...)`,
+  never `new Date(...)`, for anything shown or used as a day/week boundary. The page always uses shop
+  time (`SHOP.tz`: chosen, else that of the computer; "" on Windows = the browser's). Not chosen and different from the browser:
+  a notice (`#zoneAsk`), because setup_pi.sh put every Pi on Amsterdam time until 0.3.8.
+  Time zone = this process only (`tzset`), so call `general.apply_zone()` before anything works with days. The backup timer is a
+  systemd *user* unit, so the dashboard may change it (drop-in, because after_deploy.sh copies the standard timer back).

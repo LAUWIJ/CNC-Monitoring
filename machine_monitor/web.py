@@ -43,7 +43,7 @@ def cached(key, fn, span: float):
 
 
 def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settings=None, defaults=None,
-                 notifier=None, groups=None, storage=None):
+                 notifier=None, groups=None, storage=None, general=None):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -115,7 +115,11 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
             try:
                 if u.path in ("/", "/index.html"):
                     with open(os.path.join(STATIC, "index.html"), "rb") as f:
-                        return self._send(200, f.read(), "text/html; charset=utf-8")
+                        page = f.read()
+                    if general is not None:          # in the page itself: the first request already needs the time zone
+                        view = json.dumps(general.view()).replace("<", "\\u003c").encode()
+                        page = page.replace(b'id="shopCfg">{}<', b'id="shopCfg">' + view + b"<", 1)
+                    return self._send(200, page, "text/html; charset=utf-8")
                 if u.path == "/api/about":
                     return self._json(about)
                 if u.path == "/api/overview":
@@ -141,7 +145,8 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                     except Exception:
                         log.exception("week record")
                         week = None
-                    return self._json({"now": now, "from": t0, "to": t1, "machines": out, "week": week, **grp})
+                    return self._json({"now": now, "from": t0, "to": t1, "machines": out, "week": week, **grp,
+                                       "view": general.view() if general else None})
                 if u.path == "/api/program-tools":
                     if not mid or not q.get("program"):
                         return self._send(400, b'{"error": "machine and program required"}', "application/json")
@@ -191,6 +196,9 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                     # str: a name in config.toml can also be a number (name = 2600)
                     return self._json({"available": True, **groups.page(), "machines": [
                         {"id": m["id"], "name": str(m["values"].get("name") or m["id"]), "control": m["control"]} for m in settings.machines()["machines"]]})
+                if u.path == "/api/general":
+                    self._admin()
+                    return self._json({"available": True, **general.page()} if general else {"available": False})
                 if u.path == "/api/storage":
                     self._admin()
                     if storage is None:
@@ -211,8 +219,12 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                     return self._json(rows if only is None else [r for r in rows if r["machine_id"] in only])
                 if u.path == "/api/cycles.csv":
                     rows = self._of_group(q, lambda m: store.cycles(t0, t1, m, q.get("program"), 100000), "start_ts")
+                    # format=comma: 12.5 and "," between the columns; format=semicolon: 12,5 and ";" - what Excel expects
+                    # depends on the country, so the dashboard asks for one. Without it (Power BI, scripts): 12.5 and ";"
+                    fmt = q.get("format")
+                    num = (lambda v: str(round(v, 1)).replace(".", ",")) if fmt == "semicolon" else (lambda v: round(v, 1))
                     buf = io.StringIO()
-                    w = csv.writer(buf, delimiter=";")
+                    w = csv.writer(buf, delimiter="," if fmt == "comma" else ";")
                     cols = ["machine_id", "program", "start", "end", "cycle_time_s", "run_s", "pause_s",
                             "alarm_s", "wait_s", "result", "end_reason", "parts", "program_source", "subprograms"]
                     w.writerow(cols)
@@ -220,8 +232,8 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                         w.writerow([r["machine_id"], r["program"],
                                     time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r["start_ts"])),
                                     time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r["end_ts"])),
-                                    round(r["duration_s"], 1), round(r["run_s"], 1), round(r["pause_s"], 1),
-                                    round(r["alarm_s"], 1), round(r["wait_s"] or 0, 1), r["result"], r["end_reason"],
+                                    num(r["duration_s"]), num(r["run_s"]), num(r["pause_s"]),
+                                    num(r["alarm_s"]), num(r["wait_s"] or 0), r["result"], r["end_reason"],
                                     r["parts"], r["program_source"],
                                     " ".join(f"{k}({round(v)}s)" for k, v in (r["sub_times"] or {}).items())
                                     or " ".join(r["subprograms"])])
@@ -262,6 +274,12 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                     raise PermissionError("machine groups are not available")
                 groups.save(body)
                 return self._json(groups.page())
+            if path == "/api/settings/general":
+                if general is None:
+                    raise PermissionError("general settings are not available")
+                ans = general.save(body)
+                _CACHE.clear()                     # long periods: made with the days of the old time zone
+                return self._json(ans)
             if path in ("/api/settings/notify", "/api/settings/notify-test"):
                 if notifier is None:
                     raise PermissionError("notifications are not available")
@@ -375,10 +393,10 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
 
 
 def serve(store: Store, host: str, port: int, plc_jobs=None, transfers=None, source_url=None,
-          settings=None, defaults=None, notifier=None, groups=None, storage=None) -> ThreadingHTTPServer:
+          settings=None, defaults=None, notifier=None, groups=None, storage=None, general=None) -> ThreadingHTTPServer:
     from . import __version__, LICENSE, SOURCE_URL
     about = {"version": __version__, "license": LICENSE, "source_url": source_url or SOURCE_URL}
     srv = ThreadingHTTPServer((host, port), make_handler(store, plc_jobs, transfers, about, settings, defaults,
-                                                            notifier, groups, storage))
+                                                            notifier, groups, storage, general))
     srv.daemon_threads = True
     return srv

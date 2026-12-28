@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS daily_prog (
     PRIMARY KEY (machine_id, day, program)
 );
 CREATE TABLE IF NOT EXISTS daily_done (day TEXT PRIMARY KEY, built_ts REAL);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);      -- daily_zone: the time zone of the daily summary
 CREATE INDEX IF NOT EXISTS ix_cyc_end ON cycles(end_ts);
 """
 
@@ -114,6 +115,9 @@ class Store:
         d = os.path.dirname(os.path.abspath(path))
         os.makedirs(d, exist_ok=True)
         self.lock = threading.RLock()
+        self.zone_lock = threading.Lock()   # a day is summarised in one time zone (see change_zone)
+        self._zone_gen = 0
+        self.daily_due = threading.Event()  # set: summarise now instead of at the next round
         self._live: dict = {}          # machine id -> (live dict, has_completion_signal, ts)
         self._live_written: dict = {}
         self._alarm_supported: dict = {}   # machine id -> True once the driver has read alarms
@@ -808,16 +812,50 @@ class Store:
             done = {r[0] for r in self.db.execute("SELECT day FROM daily_done")}
         if first is None:
             return 0
+        gen = self._zone_gen
         n, d, limit = 0, self.day_start(first), time.time() - self.DAY_MARGIN_S
         while n < max_days:
-            e = self.next_day(d)
-            if e > limit:
-                break
-            if self.day_key(d) not in done:
-                self.build_day(d)
-                n += 1
+            with self.zone_lock:
+                if gen != self._zone_gen:              # another time zone: the days are different ones now
+                    break
+                e = self.next_day(d)
+                if e > limit:
+                    break
+                if self.day_key(d) not in done:
+                    self.build_day(d)
+                    n += 1
             d = e
         return n
+
+    def change_zone(self, apply, zone: str) -> None:
+        """Another time zone: days and weeks start at other moments, so the summary is dropped and rebuilt from the
+        history (in the background, see run.py). apply() makes the time zone effective."""
+        with self.zone_lock:
+            apply()
+            self._zone_gen += 1
+            self.invalidate_daily()
+            self._week_cache = None
+            self._set_zone(zone)
+        self.daily_due.set()
+
+    def check_zone(self, zone: str) -> bool:
+        """At the start: rebuild the summary when it was made in another time zone (e.g. that of the computer was changed).
+        The first time there is nothing to compare with. zone "" = unknown (Windows): not checked."""
+        if not zone:
+            return False
+        with self.lock:
+            r = self.db.execute("SELECT value FROM meta WHERE key='daily_zone'").fetchone()
+        if r and r[0] == zone:
+            return False
+        if r:
+            self.invalidate_daily()
+        self._set_zone(zone)
+        return bool(r)
+
+    def _set_zone(self, zone: str) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES ('daily_zone', ?)", (zone,))
+            self.db.commit()
 
     def invalidate_daily(self, since: Optional[float] = None) -> None:
         """History changed (repair, migration): drop the summary (from `since`) so it is rebuilt."""

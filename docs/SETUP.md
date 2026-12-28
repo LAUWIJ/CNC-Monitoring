@@ -195,7 +195,7 @@ microSD card (32 GB or more), plus a network cable.
    PC already has history, it offers to take it along.
 5. **Stop the monitor on the PC** (close `start.bat`, remove the autostart). Only one monitor may talk to the
    machines at a time.
-6. Open **http://(the Pi's address):8080**.
+6. Open **http://(the Pi's address):8080** and check the time zone under ⚙ **Settings → General**.
 
 From now on: change machines in the dashboard as before. After an update of the software, run
 **`deploy.bat`** – it sends the new version to the Pi and restarts it, and keeps settings you changed in the

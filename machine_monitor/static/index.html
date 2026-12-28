@@ -310,6 +310,14 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 #setDlg th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 #setDlg td { padding: 7px 8px; border-bottom: 1px solid var(--grid); }
 #setDlg td.r, #setDlg th.r { text-align: right; }
+#zoneAsk { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--paused); border-radius: 10px; background: var(--surface); font-size: 13px; }
+#zoneAsk[hidden] { display: none; } #zoneAskText { flex: 1 1 260px; }
+.gh { margin: 18px 0 8px; } .gh:first-child { margin-top: 0; }
+.gval { padding-top: 6px; font-size: 14px; } #setDlg .shelp.bad { color: var(--alarm); }
+.ginfo { width: 18px; height: 18px; padding: 0; border: 1px solid var(--muted); border-radius: 50%; background: none; color: var(--text2); font: italic 700 11px/1 Georgia, serif; cursor: pointer; vertical-align: 1px; }
+.gtip { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--grid); border-radius: 8px; background: var(--bg); font-size: 12.5px; line-height: 1.5; color: var(--text2); }
+.gcmd { display: flex; gap: 8px; align-items: center; margin: 6px 0; } .gcmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+#setDlg #g_backup_time { width: auto; } #setDlg #g_timezone { max-width: 100%; }
 .stdisk { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: var(--bg); }
 .stbig { font-size: 15px; margin-bottom: 8px; } .stbig b { font-size: 22px; }
 .stbar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--grid); }
@@ -521,6 +529,8 @@ tr.sel { background: var(--grid); }
 </header>
 
 <main>
+  <div id="zoneAsk" role="status" hidden><span id="zoneAskText"></span>
+    <button type="button" class="btn sec" id="zoneAskSet">Settings</button><button type="button" class="btn sec" id="zoneAskOk">It's right</button></div>
   <nav id="groupTabs" aria-label="Machine groups" hidden></nav>
   <section class="panel shop" id="shop" hidden></section>
   <div id="topRow">
@@ -665,6 +675,7 @@ tr.sel { background: var(--grid); }
 <footer id="about"></footer>
 <div id="tip"></div>
 
+<script type="application/json" id="shopCfg">{}</script>
 <script>
 const STATES = {
   RUNNING: { label: "Running",  c: "var(--running)", icon: "▶" },
@@ -680,8 +691,60 @@ const STATES = {
 const REASONS = { ROBOT_WAIT: "Robot wait started", OPERATOR_WAIT: "Operator wait started", END_MARKER: "End marker (program)", PART_COUNTER: "Part counter", PROGRAM_END: "Program end (M30)", FINISHED: "Program finished",
   RESET: "Reset", CANCELLED: "Cancelled", PROGRAM_CHANGED: "Program changed", CONNECTION_LOST: "Connection lost" };
 const $ = (s) => document.querySelector(s);
+// Settings > General (the monitor puts it in the page, see web.py): { tz, chosen, name, time, start, csv }
+const SHOP = JSON.parse($("#shopCfg").textContent || "{}");
+if (SHOP.name) { document.title = SHOP.name; $("#home").textContent = SHOP.name; }
+// A Date in the shop's time zone, wherever the browser is. When that is the browser's own time zone (or unknown: a monitor
+// on Windows) it is an ordinary Date. toLocale...String also follows the chosen time format (24-hour or AM/PM).
+const TZ = (() => {
+  if (!SHOP.tz || SHOP.tz === Intl.DateTimeFormat().resolvedOptions().timeZone) return "";
+  try { new Intl.DateTimeFormat("en", { timeZone: SHOP.tz }); return SHOP.tz; } catch (e) { return ""; }     // unknown to this browser
+})();
+const tzParts = TZ && new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+const tzSeen = new Map();      // per quarter of an hour: how far the shop is ahead of universal time (ms)
+function tzOff(ms) {
+  const q = Math.floor(ms / 9e5); let o = tzSeen.get(q);
+  if (o === undefined) {
+    const v = {}; tzParts.formatToParts(q * 9e5).forEach((x) => { v[x.type] = +x.value; });
+    o = Date.UTC(v.year, v.month - 1, v.day, v.hour, v.minute, v.second) - q * 9e5;
+    if (tzSeen.size > 20000) tzSeen.clear();
+    tzSeen.set(q, o);
+  }
+  return o;
+}
+const tzMs = (wall) => { const t = wall - tzOff(wall); return wall - tzOff(t); };       // shop time -> moment
+const HOURS = SHOP.time === "24" ? { hourCycle: "h23" } : SHOP.time === "12" ? { hour12: true } : {};
+class SDate extends Date {
+  constructor(...a) { if (TZ && a.length > 1) super(tzMs(Date.UTC(...a))); else super(...a); }
+  wall() { return new Date(+this + tzOff(+this)); }                // its UTC fields are the shop's date and time
+  getFullYear() { return TZ ? this.wall().getUTCFullYear() : super.getFullYear(); }
+  getMonth() { return TZ ? this.wall().getUTCMonth() : super.getMonth(); }
+  getDate() { return TZ ? this.wall().getUTCDate() : super.getDate(); }
+  getDay() { return TZ ? this.wall().getUTCDay() : super.getDay(); }
+  setHours(...a) { return TZ ? this.setTime(tzMs(this.wall().setUTCHours(...a))) : super.setHours(...a); }
+  setDate(n) { return TZ ? this.setTime(tzMs(this.wall().setUTCDate(n))) : super.setDate(n); }
+  toDateString() { return TZ ? this.wall().toUTCString().slice(0, 16) : super.toDateString(); }
+  toLocaleString(l, o) { return super.toLocaleString(l, { ...o, ...HOURS, ...(TZ && { timeZone: TZ }) }); }
+  toLocaleDateString(l, o) { return super.toLocaleDateString(l, { ...o, ...(TZ && { timeZone: TZ }) }); }
+  toLocaleTimeString(l, o) { return super.toLocaleTimeString(l, { ...o, ...HOURS, ...(TZ && { timeZone: TZ }) }); }
+}
+// the shop's clock shows something else than the one of this browser
+const elsewhere = () => !!TZ && tzOff(Date.now()) !== -new Date().getTimezoneOffset() * 6e4;
+// Nobody chose the time zone and it isn't that of this browser: the monitor's computer may be set wrong (until 0.3.8
+// setup_pi.sh put every Raspberry Pi on Amsterdam time)
+{ const key = "mmZoneOk", id = SHOP.tz + "|" + Intl.DateTimeFormat().resolvedOptions().timeZone; let ok = "";
+  try { ok = localStorage.getItem(key); } catch (e) {}
+  if (elsewhere() && !SHOP.chosen && ok !== id) {
+    $("#zoneAsk").hidden = false;
+    $("#zoneAskText").textContent = `Times are shown in ${SHOP.tz.replace(/_/g, " ")}, the time zone of the monitor's computer. Is that not the shop's time zone? Choose the right one in Settings.`;
+    $("#zoneAskSet").onclick = () => { SET.cat = "general"; openSettings(); };
+    $("#zoneAskOk").onclick = () => { $("#zoneAsk").hidden = true; try { localStorage.setItem(key, id); } catch (e) {} };
+  } }
+// CSV for Excel: a country that writes 12,5 wants ";" between the columns, one that writes 12.5 wants ","
+const csvFormat = () => SHOP.csv === "comma" || SHOP.csv === "semicolon" ? SHOP.csv
+  : new Intl.NumberFormat().format(1.5).includes(",") ? "semicolon" : "comma";
 let range = "today", machines = [], selProgram = null, overview = null, trendAll = false, searchSel = null;
-const fmtDate = (t) => new Date(t * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const fmtDate = (t) => new SDate(t * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 const fmtDur = (s) => {
   if (s == null || isNaN(s)) return "–";
@@ -689,8 +752,8 @@ const fmtDur = (s) => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
 };
-const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const fmtDT = (t) => new Date(t * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtTime = (t) => new SDate(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtDT = (t) => new SDate(t * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 // The browser's clock may differ from the monitor PC's clock (another PC, no time sync).
 // All "now" calculations use the server clock: offset measured at every /api/overview call.
 let clockOffset = 0;
@@ -701,25 +764,25 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 // per = null | {k:"r", days} rolling whole days incl. today | {k:"c", u:"w|m|q|y", s:Date} calendar
 //       | {k:"d", a:Date, b:Date} custom days a..b inclusive (a == b: one day)
 let per = null;
-const day0 = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const day0 = (d) => { const x = new SDate(d); x.setHours(0, 0, 0, 0); return x; };
+const addDays = (d, n) => { const x = new SDate(d); x.setDate(x.getDate() + n); return x; };
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const parseYmd = (t) => { const [y, m, d] = t.split("-").map(Number); return new Date(y, m - 1, d); };
+const parseYmd = (t) => { const [y, m, d] = t.split("-").map(Number); return new SDate(y, m - 1, d); };
 function calStart(u, d) {
   const x = day0(d);
   if (u === "w") return addDays(x, -((x.getDay() + 6) % 7));                 // Monday
-  if (u === "m") return new Date(x.getFullYear(), x.getMonth(), 1);
-  if (u === "q") return new Date(x.getFullYear(), Math.floor(x.getMonth() / 3) * 3, 1);
-  return new Date(x.getFullYear(), 0, 1);
+  if (u === "m") return new SDate(x.getFullYear(), x.getMonth(), 1);
+  if (u === "q") return new SDate(x.getFullYear(), Math.floor(x.getMonth() / 3) * 3, 1);
+  return new SDate(x.getFullYear(), 0, 1);
 }
 function calShift(u, s, n) {
   if (u === "w") return addDays(s, 7 * n);
-  if (u === "m") return new Date(s.getFullYear(), s.getMonth() + n, 1);
-  if (u === "q") return new Date(s.getFullYear(), s.getMonth() + 3 * n, 1);
-  return new Date(s.getFullYear() + n, 0, 1);
+  if (u === "m") return new SDate(s.getFullYear(), s.getMonth() + n, 1);
+  if (u === "q") return new SDate(s.getFullYear(), s.getMonth() + 3 * n, 1);
+  return new SDate(s.getFullYear() + n, 0, 1);
 }
 function perBounds(p) {          // [start Date, end Date (exclusive)]
-  if (p.k === "r") { const e = addDays(day0(new Date()), 1); return [addDays(e, -p.days), e]; }
+  if (p.k === "r") { const e = addDays(day0(new SDate()), 1); return [addDays(e, -p.days), e]; }
   if (p.k === "c") return [p.s, calShift(p.u, p.s, 1)];
   return [p.a, addDays(p.b, 1)];
 }
@@ -754,9 +817,9 @@ function perParse(t) {
   if (["today", "2h", "8h", "24h", "7d"].includes(t)) return { range: t };
   if ((m = t.match(/^last-(\d+)d$/))) return { per: { k: "r", days: Math.min(3660, +m[1]) } };
   if ((m = t.match(/^week-(\d{4}-\d\d-\d\d)$/))) return { per: { k: "c", u: "w", s: calStart("w", parseYmd(m[1])) } };
-  if ((m = t.match(/^(\d{4})-Q([1-4])$/))) return { per: { k: "c", u: "q", s: new Date(+m[1], 3 * (+m[2] - 1), 1) } };
-  if ((m = t.match(/^(\d{4})-(\d\d)$/))) return { per: { k: "c", u: "m", s: new Date(+m[1], +m[2] - 1, 1) } };
-  if ((m = t.match(/^(\d{4})$/))) return { per: { k: "c", u: "y", s: new Date(+m[1], 0, 1) } };
+  if ((m = t.match(/^(\d{4})-Q([1-4])$/))) return { per: { k: "c", u: "q", s: new SDate(+m[1], 3 * (+m[2] - 1), 1) } };
+  if ((m = t.match(/^(\d{4})-(\d\d)$/))) return { per: { k: "c", u: "m", s: new SDate(+m[1], +m[2] - 1, 1) } };
+  if ((m = t.match(/^(\d{4})$/))) return { per: { k: "c", u: "y", s: new SDate(+m[1], 0, 1) } };
   if ((m = t.match(/^(\d{4}-\d\d-\d\d)(?:_(\d{4}-\d\d-\d\d))?$/))) {
     let a = parseYmd(m[1]), b = parseYmd(m[2] || m[1]);
     if (b < a) [a, b] = [b, a];
@@ -774,7 +837,7 @@ function window_() {
   if (range === "8h") return [now - 8 * 3600, now, now];
   if (range === "24h") return [now - 86400, now, now];
   if (range === "7d") return [now - 7 * 86400, now, now];
-  const m = new Date(); m.setHours(0, 0, 0, 0);
+  const m = new SDate(); m.setHours(0, 0, 0, 0);
   const s = m.getTime() / 1000; return [s, now, s + 86400];
 }
 // machine groups (Settings): a tab shows only the machines of that group. ?group=g1 in the address opens it.
@@ -846,10 +909,10 @@ function problemText(err) {
 }
 function fmtSince(t) {
   if (!t) return "–";
-  const d = new Date(t * 1000), today = new Date();
+  const d = new SDate(t * 1000), today = new SDate();
   const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (d.toDateString() === today.toDateString()) return hm;
-  const y = new Date(today); y.setDate(today.getDate() - 1);
+  const y = new SDate(today); y.setDate(today.getDate() - 1);
   if (d.toDateString() === y.toDateString()) return "yesterday " + hm;
   return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "numeric" }) + " " + hm;
 }
@@ -976,7 +1039,8 @@ function weekTrophy(m) {
 let runHours = (() => {
   const q = new URLSearchParams(location.search).get("running");
   if (q === "hours" || q === "pct") return q === "hours";
-  try { return localStorage.getItem("mmRunHours") === "1"; } catch (e) { return false; }
+  try { const v = localStorage.getItem("mmRunHours"); if (v) return v === "1"; } catch (e) {}      // chosen on this screen before
+  return SHOP.start === "hours";
 })();
 function runKpi(u, pct) {
   const sec = u.RUNNING || 0, h = sec / 3600;
@@ -1223,8 +1287,8 @@ const xEnc = encodeURIComponent;
 const xSep = (p) => (p.includes("\\") ? "\\" : "/");
 const xJoin = (folder, name) => folder + (/[\\/]$/.test(folder) ? "" : xSep(folder)) + name;
 const fmtSize = (b) => b == null ? "" : b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} kB` : `${(b / 1048576).toFixed(1)} MB`;
-const fmtDay = (t) => { if (!t) return ""; const d = new Date(t * 1000);
-  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+const fmtDay = (t) => { if (!t) return ""; const d = new SDate(t * 1000);
+  return d.toDateString() === new SDate().toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : d.toLocaleDateString([], { day: "2-digit", month: "2-digit" }); };
 async function xGet(path, params) {
   const r = await fetch(`/api/transfer${path}?${new URLSearchParams({ machine: X.mid, ...(params || {}) })}`);
@@ -1592,7 +1656,7 @@ function renderDaily() {
   const mf = $("#machineFilter").value;
   let ms = shown();
   const days = [];
-  for (let d = new Date(a * 1000); d.getTime() / 1000 < e; d.setDate(d.getDate() + 1)) days.push(new Date(d));
+  for (let d = new SDate(a * 1000); d.getTime() / 1000 < e; d.setDate(d.getDate() + 1)) days.push(new SDate(d));
   const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   // all-machines view: a combined row on top (sum of all machines per day)
   let dailyData = window.dailyData;
@@ -1699,13 +1763,13 @@ function renderTimeline() {
   const step = [900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800].find(
     (st) => st >= (span <= 3 * 3600 ? 900 : span <= 10 * 3600 ? 3600 : span <= 26 * 3600 ? 7200 : 86400)
       && st / span * (W - LBL - PAD) >= minPx) || 604800;
-  const base = new Date(t0 * 1000); base.setHours(0, 0, 0, 0);
+  const base = new SDate(t0 * 1000); base.setHours(0, 0, 0, 0);
   let first = base.getTime() / 1000; while (first < t0) first += step;
   svg += `<g class="axis">`;
   for (let t = first; t <= t1; t += step) {
     const X = x(t);
     svg += `<line x1="${X}" x2="${X}" y1="0" y2="${H - 22}" stroke="var(--grid)"/>`;
-    const d = new Date(t * 1000);
+    const d = new SDate(t * 1000);
     const lab = step >= 86400 ? d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "numeric" })
       : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const anc = X < 24 ? "start" : X > W - 24 ? "end" : "middle";       // first / last label stays inside
@@ -1802,7 +1866,7 @@ function cycleRows(rows) {
 }
 function renderCycles(rows) {
   $("#cycles tbody").innerHTML = cycleRows(rows);
-  $("#csv").href = `/api/cycles.csv?${qs()}`;
+  $("#csv").href = `/api/cycles.csv?${qs()}&format=${csvFormat()}`;
 }
 
 // ---------------------------------------------------------- trend chart
@@ -1891,7 +1955,7 @@ async function selectSearch(i) {
   $("#searchCycles").hidden = false;
   $("#searchCyclesTitle").textContent = `All cycles of ${r.program} on ${mname(r.machine_id)} (${rows.length})`;
   $("#searchCycleRows").innerHTML = cycleRows(rows);
-  $("#searchCsv").href = `/api/cycles.csv?${allTime({ machine: r.machine_id, program: r.program })}`;
+  $("#searchCsv").href = `/api/cycles.csv?${allTime({ machine: r.machine_id, program: r.program })}&format=${csvFormat()}`;
   selProgram = r.machine_id + "|" + r.program; trendAll = true;
   document.querySelectorAll("#programs tr.sel").forEach((t) => t.classList.remove("sel"));
   loadTrend();
@@ -2022,7 +2086,7 @@ function renderRecord(m) {
 }
 // Monday 00:00 (local) of ISO week w of year y
 function isoWeekStart(y, w) {
-  const d = new Date(y, 0, 4), dow = d.getDay() || 7;
+  const d = new SDate(y, 0, 4), dow = d.getDay() || 7;
   d.setDate(d.getDate() - dow + 1 + (w - 1) * 7);
   return d;
 }
@@ -2086,7 +2150,7 @@ async function planSuggest(inp) {
   try { list = (await (await fetch(`api/plan/programs?machine=${encodeURIComponent(mid)}&q=${encodeURIComponent(inp === document.activeElement && inp.dataset.typed ? q : "")}`)).json()).programs; }
   catch (e) { return; }
   if (seq !== sugSeq || document.activeElement !== inp) return;
-  const day = (ts) => new Date(ts * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
+  const day = (ts) => new SDate(ts * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
   box.innerHTML = list.length ? list.map((x) => `<a href="#" data-prog="${esc(x.program)}"><b>${esc(x.program)}</b><small>last run ${day(x.last)} · ${x.parts} part${x.parts === 1 ? "" : "s"}</small></a>`).join("")
     : `<span class="hint">No completed program found${q ? ` with “${esc(q)}”` : ""}</span>`;
   box.hidden = false;
@@ -2142,7 +2206,7 @@ async function planCalc() {
   const amt = (v, u) => u === "parts" ? `${Math.round(v)} part${Math.round(v) === 1 ? "" : "s"}` : `${v.toFixed(1)} min`;
   const lab = (t) => t.grp > 0 ? `<b>${esc(t.label)}</b>${t.tool ? ` <small>now ${esc(toolLabel(String(t.tool), null, m.control).replace(/<[^>]+>/g, ""))}</small>` : ""}`
     : toolLabel(t.label.replace(/^T/, ""), t.name, m.control);
-  const at = (ts) => ts ? ` (around ${new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if started now)` : "";
+  const at = (ts) => ts ? ` (around ${new SDate(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if started now)` : "";
   const nd = (d.no_data.length ? `<small>⚠ No completed parts yet for ${d.no_data.map(esc).join(", ")}: their tools are not included.</small>` : "")
     + (d.no_tools.length ? `<small>ℹ ${d.no_tools.map(esc).join(", ")}: uses no tools with tool life from the control, so it doesn't count here.</small>` : "");
   const used = (t) => [...new Set(t.used_in.map((i) => (d.items[i - 1] || {}).program || "#" + i))].map(esc).join(", ");
@@ -2297,6 +2361,8 @@ async function refreshLive() {
   const t0c = Date.now() / 1000;
   overview = await api("overview");
   clockOffset = overview.now - (t0c + Date.now() / 1000) / 2;
+  // Settings > General was changed (maybe on another screen): start again with it, once no window is open
+  if (overview.view && JSON.stringify(overview.view) !== JSON.stringify(SHOP) && !document.querySelector("dialog[open]")) return location.reload();
   // a cycle started or ended somewhere -> fetch timeline/cycles right away instead of waiting
   const sig = overview.machines.map((m) => m.id + ":" + ((m.live || {}).cycle_start || 0)).join(",");
   const cycleChanged = lastCycleSig !== null && sig !== lastCycleSig;
@@ -2306,7 +2372,7 @@ async function refreshLive() {
   renderDetail(lastProgs);
   loadAlarms();
   loadPlc();
-  $("#updated").textContent = "Updated " + new Date().toLocaleTimeString();
+  $("#updated").textContent = "Updated " + new SDate().toLocaleTimeString() + (elsewhere() ? " (shop time)" : "");
   if (cycleChanged && !isLong()) refreshData();
   else if (tlData.fetched) renderTimeline();
 }
@@ -2346,7 +2412,7 @@ function setPeriod(r, p) {
   // arrows step by the size of the period; "Today" steps to whole days, the hour ranges have no arrows
   const stepable = !!per || range === "today" || range === "7d";
   $("#pPrev").disabled = !stepable;
-  $("#pNext").disabled = !per || perBounds(per)[1] > day0(new Date());
+  $("#pNext").disabled = !per || perBounds(per)[1] > day0(new SDate());
   document.querySelectorAll("#pPanel button[data-p]").forEach((b) => b.classList.toggle("on", perKey(per) === perKey(pFromCode(b.dataset.p))));
   const url = new URL(location.href);
   if (perKey(per) === "today") url.searchParams.delete("period"); else url.searchParams.set("period", perKey(per));
@@ -2356,12 +2422,12 @@ function setPeriod(r, p) {
 function pFromCode(c) {
   if (c[0] === "r") return { k: "r", days: +c.slice(1) };
   const u = c[1], n = +c.slice(2);
-  return { k: "c", u, s: calShift(u, calStart(u, new Date()), n) };
+  return { k: "c", u, s: calShift(u, calStart(u, new SDate()), n) };
 }
 function stepPeriod(n) {
   let p = per;
   if (!p) {                                  // quick buttons -> equivalent whole days
-    const t = day0(new Date());
+    const t = day0(new SDate());
     p = range === "7d" ? { k: "d", a: addDays(t, -6), b: t } : { k: "d", a: t, b: t };
   }
   if (p.k === "c") p = { ...p, s: calShift(p.u, p.s, n) };
@@ -2369,7 +2435,7 @@ function stepPeriod(n) {
     const [a, e] = perBounds(p), len = Math.round((e - a) / 86400000);
     p = { k: "d", a: addDays(a, n * len), b: addDays(e, n * len - 1) };
   }
-  if (perBounds(p)[0] > new Date()) return;
+  if (perBounds(p)[0] > new SDate()) return;
   setPeriod(null, p); refreshAll();
 }
 $("#pPrev").onclick = () => stepPeriod(-1);
@@ -2378,7 +2444,7 @@ $("#pBtn").onclick = (e) => {
   e.stopPropagation();
   const open = $("#pPanel").hidden;
   $("#pPanel").hidden = !open; $("#pBtn").setAttribute("aria-expanded", String(open));
-  if (open) { const [a, e2] = per ? perBounds(per) : [day0(new Date()), addDays(day0(new Date()), 1)];
+  if (open) { const [a, e2] = per ? perBounds(per) : [day0(new SDate()), addDays(day0(new SDate()), 1)];
     $("#pFrom").value = ymd(a); $("#pTo").value = ymd(addDays(e2, -1)); }
 };
 document.addEventListener("click", (e) => { if (!$("#per").contains(e.target)) $("#pPanel").hidden = true; });
@@ -2435,6 +2501,7 @@ function setMsg(text, kind) {
 }
 // The categories on the left. A new one is a line here plus a function that fills the page (start it with setPage).
 const SETCATS = [
+  { key: "general", label: "General", show: () => showGeneral() },
   { key: "machines", label: "Machines", show: () => loadMachines() },
   { key: "groups", label: "Machine groups", show: () => showGroups() },
   { key: "notify", label: "E-mail notifications", show: () => showNotify() },
@@ -2747,9 +2814,87 @@ async function showGroups() {
     after: async () => { const y = $("#setPage").scrollTop; refreshAll(); await showGroups(); $("#setPage").scrollTop = y; return "Saved."; } });
 }
 // ---- e-mail notifications (data/notify.json on the monitor)
+// General: time zone, name, how times and running time look, the CSV, the nightly backup (data/general.json on the monitor)
+async function showGeneral() {
+  const here = setPage("general", "General");
+  setBody.innerHTML = `<p class="hint">Reading …</p>`;
+  let d;
+  try { const t = Date.now(); d = await sapi("api/general"); if (!here()) return; d.off = d.now - (t + Date.now()) / 2000; }
+  catch (e) { if (!here()) return; if (e.login) return showLogin(); setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
+  if (!d.available) { setBody.innerHTML = `<p class="hint">Not available on this monitor.</p>`; return; }
+  const c = d.settings, win = d.device.system === "Windows", pi = /raspberry/i.test(d.device.name);
+  const dev = pi ? "Raspberry Pi" : win ? "Windows PC" : "computer", nowT = () => Date.now() / 1000 + d.off;
+  // the time in a zone; "" = as the monitor has it now
+  const clock = (z, t) => { const o = { hour: "2-digit", minute: "2-digit", ...HOURS };
+    try { return z ? new Date(t * 1000).toLocaleTimeString([], { ...o, timeZone: z }) : new Date((t + d.offset_min * 60) * 1000).toLocaleTimeString([], { ...o, timeZone: "UTC" }); } catch (e) { return "?"; } };
+  const sel = (k, lbl, opts, help) => `<label for="g_${k}">${lbl}</label><div><select id="g_${k}">${opts.map(([v, l]) =>
+    `<option value="${esc(v)}" ${c[k] === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
+  const tip = (id, what, html) => ` <button type="button" class="ginfo" aria-expanded="false" aria-controls="${id}" aria-label="${what}" title="${what}">i</button><div class="gtip" id="${id}" hidden>${html}</div>`;
+  const ago = (t) => { const x = new SDate(t * 1000); return fmtSince(t) === x.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) ? "today " + fmtSince(t) : fmtSince(t); };
+  const b = d.backup, here2 = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  setBody.innerHTML = `
+    <h3 class="dh gh">Time</h3>
+    <div class="sgrid">
+      ${d.zones.length ? sel("timezone", "Time zone of the shop", [["", `Same as this ${dev}${d.device.zone ? ` (${d.device.zone.replace(/_/g, " ")})` : ""}`],
+        ...d.zones.map((z) => [z, z.replace(/_/g, " ")])], `Decides when a day and a week start, and the times in e-mails and the CSV. The dashboard always shows shop time, also when you look from another country.`)
+        : `<label>Time zone of the shop</label><div class="gval">Follows this ${dev}</div>`}
+      <label>Now in the shop</label><div class="gval"><b id="gNow"></b><div class="shelp bad" id="gZoneWarn" hidden></div></div>
+      <label>This ${dev}</label><div class="gval"><span id="gDev"></span>${tip("gDevTip", "About the time of this computer", win
+        ? `The monitor uses the time and time zone of this PC. Change them in Windows: Settings › Time &amp; language › Date &amp; time. Then restart the monitor.`
+        : `The monitor uses the time zone chosen above, so the one of the ${dev} itself doesn't have to match: only its system log uses it. To change it anyway, log in to the ${dev} and run:
+          <div class="gcmd"><code id="gCmd"></code><button type="button" class="btn sec" id="gCopy">Copy</button></div>Then restart the monitor.`)}
+        <div class="shelp bad" id="gSync" hidden></div></div>
+      ${sel("time_format", "Time format", [["auto", "Automatic (follows the browser)"], ["24", "24-hour (14:30)"], ["12", "AM/PM (2:30 PM)"]], "For a screen whose browser is set to another language.")}
+    </div>
+    <h3 class="dh gh">Dashboard</h3>
+    <div class="sgrid">
+      <label for="g_shop_name">Shop name</label><div><input type="text" id="g_shop_name" maxlength="40" value="${esc(c.shop_name)}" placeholder="Machine Monitoring">
+        <div class="shelp">At the top of the dashboard, on the browser tab and as the sender's name of e-mails.</div></div>
+      ${sel("start_with", "Running time as", [["pct", "% of the time"], ["hours", "Hours"]], "What a new screen starts with. A screen on which % or h was clicked before keeps that choice.")}
+      ${sel("csv", "CSV for Excel", [["auto", "Automatic (follows the browser)"], ["semicolon", "Semicolon, 12,5 (most of Europe)"], ["comma", "Comma, 12.5 (US, UK)"]], "")}
+    </div>
+    <h3 class="dh gh">Nightly backup</h3>
+    ${b.available ? `<div class="sgrid">
+      <label for="g_backup_time">Time</label><div><input type="time" id="g_backup_time" value="${esc(c.backup_time)}"> <span class="hint">shop time</span>${tip("gBakTip", "About the backup",
+        `A copy of the whole history, every night, in <code>~/backups</code> on the ${dev}. The last 14 are kept. The monitor keeps running meanwhile.<br>
+         The copies are on the same disk as the history itself. For a copy elsewhere, run <b>tools\\backup_pi.bat</b> on the PC now and then: it fetches the newest one.`)}</div>
+      <label>Last backup</label><div class="gval">${b.last ? `${esc(ago(b.last))} · ${fmtGB(b.bytes)}${b.late ? "" : " ✓"}` : "none yet"}
+        ${b.late ? `<div class="shelp bad">⚠ More than two days ago: the backup doesn't work or the ${dev} was off at night.</div>` : ""}
+        ${b.on === false ? `<div class="shelp bad">⚠ The nightly backup is switched off. Run setup_pi.bat again to switch it on.</div>` : ""}</div>
+      <label>Next</label><div class="gval">${esc(new SDate(b.next * 1000).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div></div>`
+      : `<p class="hint" style="margin:0">${win ? `There is no automatic backup on a Windows PC. Copy <code>data\\monitor.db</code> to another place now and then (stop the monitor first).`
+        : "There is no automatic backup on this computer. It comes with the installation on a Raspberry Pi (setup_pi.bat)."}</p>`}`;
+  const zoneSel = $("#g_timezone"), zone = () => (zoneSel && zoneSel.value) || d.device.zone;
+  const offIn = (z) => { const v = {}, t = Math.floor(Date.now() / 6e4) * 6e4;
+    new Intl.DateTimeFormat("en-US", { timeZone: z, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(t).forEach((x) => { v[x.type] = +x.value; });
+    return (Date.UTC(v.year, v.month - 1, v.day, v.hour, v.minute) - t) / 6e4; };
+  const draw = () => {
+    if (!here() || !$("#gNow")) return clearInterval(timer);
+    const t = nowT(), z = zone(); let differs = false;
+    $("#gNow").textContent = clock(z, t) + (z ? ` · ${z.replace(/_/g, " ")}` : "");
+    try { differs = (z ? offIn(z) : d.offset_min) !== -new Date().getTimezoneOffset(); } catch (e) {}
+    $("#gZoneWarn").hidden = !differs;
+    $("#gZoneWarn").textContent = differs ? `⚠ Not the time zone of this browser (${here2.replace(/_/g, " ")}). Fine when you are somewhere else; if you are in the shop, choose the right one above.` : "";
+    $("#gDev").textContent = [d.device.zone.replace(/_/g, " "), clock(d.device.zone, t), d.device.synced ? "clock synchronised ✓" : ""].filter(Boolean).join(" · ");
+    const wrong = Math.abs(d.off) > 60, el = $("#gSync"); el.hidden = d.device.synced !== false && !wrong;
+    el.textContent = wrong ? `⚠ This clock and that of your browser differ ${fmtDur(Math.abs(d.off))}. Times are recorded with the clock of the monitor, so check which one is right.`
+      : "⚠ The clock is not synchronised over the internet, so it can slowly drift. Times are recorded with this clock.";
+    if ($("#gCmd")) $("#gCmd").textContent = `sudo timedatectl set-timezone ${z || "Europe/Amsterdam"}`;
+  };
+  const timer = setInterval(draw, 5000); draw();
+  if (zoneSel) zoneSel.addEventListener("change", draw);
+  setBody.querySelectorAll(".ginfo").forEach((x) => x.onclick = () => { const t = $("#" + x.getAttribute("aria-controls")); t.hidden = !t.hidden; x.setAttribute("aria-expanded", String(!t.hidden)); });
+  if ($("#gCopy")) $("#gCopy").onclick = async () => {
+    try { await navigator.clipboard.writeText($("#gCmd").textContent); $("#gCopy").textContent = "Copied"; }
+    catch (e) { getSelection().selectAllChildren($("#gCmd")); $("#gCopy").textContent = "Press Ctrl+C"; }        // the dashboard is http: no clipboard there
+  };
+  canSave({ path: "api/settings/general", read: () => { const o = {}; for (const k of Object.keys(c)) { const el = $("#g_" + k); if (el) o[k] = el.value; } return o; },
+    after: async (a) => { const moved = a.settings.timezone !== c.timezone; await showGeneral();
+      return moved ? "Saved. The daily totals are made again for this time zone; that can take a few minutes." : "Saved. The dashboard follows when you close this window."; } });
+}
 // Storage: how much space the monitor's data takes and how much is left. Only figures - nothing can be deleted here.
 const STORE_NAMES = { state_segments: "State history", cycles: "Part cycles", alarms: "Alarms & messages", transfers: "Program transfers",
-  tool_life: "Tool life readings", daily_state: "Daily totals (states)", daily_prog: "Daily totals (programs)", daily_done: "Daily totals (done)", machines: "Machines" };
+  tool_life: "Tool life readings", daily_state: "Daily totals (states)", daily_prog: "Daily totals (programs)", daily_done: "Daily totals (done)", meta: "Internal", machines: "Machines" };
 const fmtGB = (b) => b == null ? "–" : b >= 1e12 ? `${(b / 1e12).toFixed(2)} TB` : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b >= 1e3 ? `${Math.round(b / 1e3)} kB` : `${b} B`;
 async function showStorage(fresh) {
   const here = setPage("storage", "Storage");
@@ -2777,7 +2922,7 @@ async function showStorage(fresh) {
       ${yrs ? `<p class="hint" style="margin:8px 0 0">The monitor takes about ${month} more${d.parts.some((p) => p.key === "db_copies") ? " (with its nightly copies)" : ""}. At that rate the free space lasts ${yrs}.</p>` : ""}
     </div>
     <table class="sttbl" style="margin-top:14px"><thead><tr><th>What the monitor keeps</th><th class="r">Size</th><th class="r stx">Files</th><th class="stx">Kept</th></tr></thead><tbody>
-      ${row("Monitoring data (database)", (db.since ? `Since ${new Date(db.since * 1000).toLocaleDateString()}` : "") + (db.per_day ? ` · grows about ${fmtGB(db.per_day * 30.4)} a month` : ""), db.bytes, null, "everything, for the history")}
+      ${row("Monitoring data (database)", (db.since ? `Since ${new SDate(db.since * 1000).toLocaleDateString()}` : "") + (db.per_day ? ` · grows about ${fmtGB(db.per_day * 30.4)} a month` : ""), db.bytes, null, "everything, for the history")}
       ${d.parts.map((p) => row(p.label, p.help, p.bytes, p.files, p.keep)).join("")}
       <tr><td><b>Total</b></td><td class="r"><b>${fmtGB(ours)}</b></td><td class="stx"></td><td class="stx"></td></tr>
     </tbody></table>
@@ -2785,7 +2930,7 @@ async function showStorage(fresh) {
       <table style="margin-top:6px"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Size</th></tr></thead><tbody>
       ${db.tables.map((t) => `<tr><td>${esc(STORE_NAMES[t.name] || t.name)} <span class="hint">${esc(t.name)}</span></td><td class="r">${t.rows.toLocaleString()}</td><td class="r">${t.bytes == null ? "–" : fmtGB(t.bytes)}</td></tr>`).join("")}
       </tbody></table></details>
-    <p class="hint" style="margin-top:12px">Measured ${new Date(d.measured * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} on the disk of ${esc(k.path)}. Only figures: nothing is deleted from here.</p>`;
+    <p class="hint" style="margin-top:12px">Measured ${new SDate(d.measured * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} on the disk of ${esc(k.path)}. Only figures: nothing is deleted from here.</p>`;
   $("#setActs").innerHTML = `<button type="button" class="btn sec" id="stAgain">Measure again</button>`;
   $("#stAgain").onclick = () => showStorage(true);
 }
@@ -2801,7 +2946,7 @@ async function showNotify() {
   const chk = (k, lbl, help) => `<label for="n_${k}">${lbl}</label><div><div class="chk"><input type="checkbox" id="n_${k}" ${c[k] ? "checked" : ""}></div>${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
   const txt = (k, lbl, ph, help) => `<label for="n_${k}">${lbl}</label><div><input type="text" id="n_${k}" value="${esc(c[k])}" placeholder="${esc(ph || "")}">${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
   const area = (k, lbl, ph, help) => `<label for="n_${k}">${lbl}</label><div><textarea id="n_${k}" rows="3" spellcheck="false" placeholder="${esc(ph || "")}">${esc(c[k])}</textarea>${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
-  const when = (t) => new Date(t * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const when = (t) => new SDate(t * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   setBody.innerHTML = `
     <p class="hint" style="margin:0 0 10px">One e-mail when a problem starts - not again while it lasts. Every alarm is e-mailed except the ones on the "Don't e-mail" list, so a new kind of problem is never missed.</p>
     <div class="sgrid">

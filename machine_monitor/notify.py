@@ -25,7 +25,7 @@ import ssl
 import threading
 import time
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
 
 log = logging.getLogger(__name__)
 
@@ -84,8 +84,9 @@ def _lines(text) -> list:
 class Notifier:
     CHECK_S = 15
 
-    def __init__(self, store, data_dir: str, active=None):
+    def __init__(self, store, data_dir: str, active=None, shop_name=None):
         self.store = store
+        self.shop_name = shop_name or (lambda: "")      # Settings › General: the sender's name in the e-mail
         self.active = active          # callable -> ids of the machines being monitored (switched-off ones are skipped)
         self.path = os.path.join(data_dir, "notify.json")
         self.lock = threading.Lock()
@@ -172,7 +173,8 @@ class Notifier:
         if not (c["sender"] and to and host):
             return "not set up: sender and recipients needed"
         msg = EmailMessage()
-        msg["From"], msg["To"], msg["Subject"] = c["sender"], ", ".join(to), subject
+        shop = self.shop_name()
+        msg["From"], msg["To"], msg["Subject"] = formataddr((shop, c["sender"])) if shop else c["sender"], ", ".join(to), subject
         msg["Date"], msg["Message-ID"] = formatdate(localtime=True), make_msgid(domain=c["sender"].split("@")[-1])
         msg.set_content(body)
         try:
@@ -225,8 +227,9 @@ class Notifier:
         if (new or {}).get("password"):
             c["password"] = new["password"]
         host = c["smtp_host"] or direct_send_host(c["sender"])
-        res = self.send("[Machine Monitoring] test e-mail",
-                        "This is a test e-mail from Machine Monitoring.\n\n"
+        shop = self.shop_name() or "Machine Monitoring"
+        res = self.send(f"[{shop}] test e-mail",
+                        f"This is a test e-mail from {shop}.\n\n"
                         f"Sent via {host}:{c['smtp_port']} to {', '.join(_lines(c['recipients']))}.\n"
                         "If you can read this, e-mail notifications will arrive.\n", c)
         self._log(None, "test", "test", "test e-mail", res)

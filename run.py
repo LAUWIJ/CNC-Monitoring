@@ -681,7 +681,13 @@ def main():
     if not os.path.isabs(db):
         db = os.path.join(HERE, db)
     fresh_demo = args.demo and not os.path.exists(db)
-    store = Store(db)
+    from machine_monitor.general import Backup, General
+    general = General(os.path.join(HERE, "data"), "general.demo.json" if args.demo else "general.json",
+                      None if args.demo else Backup())
+    general.apply_zone()                         # before anything works with days
+    store = general.store = Store(db)
+    if store.check_zone(general.zone()):
+        logging.info("the time zone is now %s: the daily totals are made again", general.zone())
     defaults = cfg.get("defaults", {})
 
     rt = Runtime(cfg_path, cfg, store)
@@ -733,7 +739,8 @@ def main():
                     logging.info("daily summary: %d day(s) summarised in %.1f s", n, time.time() - t)
             except Exception as e:
                 logging.warning("daily summary failed: %s", e)
-            time.sleep(600)
+            store.daily_due.wait(600)
+            store.daily_due.clear()
     threading.Thread(target=daily_summary, daemon=True, name="daily-summary").start()
 
     host, port = server.get("host", "0.0.0.0"), int(server.get("port", 8080))
@@ -750,13 +757,14 @@ def main():
     from machine_monitor.notify import Notifier
     notifier = None
     if not args.demo:
-        notifier = Notifier(store, os.path.join(HERE, "data"), active=lambda: list(rt.workers)).start()
+        notifier = Notifier(store, os.path.join(HERE, "data"), active=lambda: list(rt.workers),
+                            shop_name=lambda: general.cfg["shop_name"]).start()
     from machine_monitor.groups import Groups
     groups = Groups(os.path.join(HERE, "data"), "groups.demo.json" if args.demo else "groups.json")
     from machine_monitor.storage import Storage
     storage = Storage(db, os.path.join(HERE, "data"), HERE)
     srv = serve(store, host, port, rt.plc_jobs, rt.transfers, server.get("source_url"), rt.settings, defaults,
-                notifier, groups=groups, storage=storage)
+                notifier, groups=groups, storage=storage, general=general)
     logging.info("dashboard on http://%s:%d  (%d machines)", "localhost" if host == "0.0.0.0" else host, port,
                  len(workers))
     try:

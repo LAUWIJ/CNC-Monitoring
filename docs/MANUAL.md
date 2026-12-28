@@ -260,6 +260,25 @@ does count.
 machine by **⠿**, or use **↑ ↓**, and click **Save**. The cards, the timeline and the machine list follow it. Each group has its own
 order. Without a chosen order the machines are in the order of ⚙ Settings → Machines, and a new machine goes to the end.
 
+## General settings
+
+**⚙ Settings → General**:
+
+- **Time zone of the shop** decides when a day and a week start, and the times in e-mails and the CSV. Normally it is that of the
+  computer the monitor runs on. The dashboard always shows shop time, also when you look from another country; it then says
+  *(shop time)* at the top. After a change the daily totals are made again from the history (a few minutes); nothing is lost. On a Windows PC
+  the monitor always follows the PC.
+- **Time format**: like the browser, 24-hour or AM/PM. Handy for a shop screen whose browser is set to another language.
+- **Shop name**: at the top of the dashboard, on the browser tab and as the sender's name of e-mails.
+- **Running time as** % or hours: what a new screen starts with.
+- **CSV for Excel**: which separator and decimal sign your Excel expects. Automatic follows the browser.
+- **Nightly backup** (Raspberry Pi): the time, the last one and the next one, with a warning when the last one is more than two days old.
+
+The page also shows the time, time zone and clock of the computer itself. The time zone doesn't have to match, but the clock must be
+right: times are recorded with it. The **i** explains how to change things.
+
+Other screens follow a change by themselves within a few seconds.
+
 ## Storage
 
 **⚙ Settings → Storage** shows how much room the monitor takes and how much is left on the disk of the PC or Raspberry Pi
